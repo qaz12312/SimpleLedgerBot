@@ -114,9 +114,10 @@ function formatYearMonthDay(year, month, day) {
 
 /**
  * @param {string} functionName
+ * @param {Array<Trigger>} [triggers] - current project triggers; pass them when already fetched to save a ScriptApp call
  */
-function cleanupTriggers(functionName) {
-	ScriptApp.getProjectTriggers()
+function cleanupTriggers(functionName, triggers = ScriptApp.getProjectTriggers()) {
+	triggers
 		.filter(trigger => trigger.getHandlerFunction() === functionName)
 		.forEach(trigger => ScriptApp.deleteTrigger(trigger));
 }

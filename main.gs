@@ -71,13 +71,21 @@ function recoverCachedEvents() {
 /**
  * @param {string} handlerName
  * @param {number} delayMs
+ * @param {Array<Trigger>} [triggers] - current project triggers; pass them when already fetched to save a ScriptApp call
  */
-function scheduleTriggerIfMissing(handlerName, delayMs) {
-	const hasTrigger = ScriptApp.getProjectTriggers()
-		.some(trigger => trigger.getHandlerFunction() === handlerName);
+function scheduleTriggerIfMissing(handlerName, delayMs, triggers = ScriptApp.getProjectTriggers()) {
+	const hasTrigger = triggers.some(trigger => trigger.getHandlerFunction() === handlerName);
 	if (!hasTrigger) {
-		ScriptApp.newTrigger(handlerName).timeBased().after(delayMs).create();
+		createDelayedTrigger(handlerName, delayMs);
 	}
+}
+
+/**
+ * @param {string} handlerName
+ * @param {number} delayMs
+ */
+function createDelayedTrigger(handlerName, delayMs) {
+	ScriptApp.newTrigger(handlerName).timeBased().after(delayMs).create();
 }
 
 /**
@@ -120,6 +128,7 @@ function claimCachedEvents() {
 		const allProperties = scriptProperties.getProperties();
 		const now = Date.now();
 		const claimed = [];
+		const claimUpdates = {};
 
 		for (const key of getCachedEventKeys(allProperties)) {
 			const raw = allProperties[key];
@@ -133,10 +142,12 @@ function claimCachedEvents() {
 			}
 			if (!event || isClaimActive(event, now)) continue;
 
-			scriptProperties.setProperty(key, JSON.stringify({ ...event, claimedAt: now }));
+			claimUpdates[key] = JSON.stringify({ ...event, claimedAt: now });
 			claimed.push({ key, raw });
 		}
 
+		// One write for all claims instead of one per event
+		if (Object.keys(claimUpdates).length > 0) scriptProperties.setProperties(claimUpdates, false);
 		if (claimed.length > 0) scheduleRecoveryTrigger();
 		return claimed;
 	});
@@ -148,7 +159,9 @@ function claimCachedEvents() {
  */
 function rescheduleAfterProcessing() {
 	withScriptLock(() => {
-		cleanupTriggers(CONFIG.PROCESS_EVENTS_HANDLER);
+		// Listed once and reused below (each ScriptApp.getProjectTriggers call is a service call)
+		const triggers = ScriptApp.getProjectTriggers();
+		cleanupTriggers(CONFIG.PROCESS_EVENTS_HANDLER, triggers);
 
 		const allProperties = PropertiesService.getScriptProperties().getProperties();
 		const now = Date.now();
@@ -165,8 +178,13 @@ function rescheduleAfterProcessing() {
 			}
 		}
 
-		if (claimable > 0) scheduleProcessCachedEvents();
-		if (inProgress > 0) scheduleRecoveryTrigger(); else cleanupTriggers(CONFIG.RECOVERY_HANDLER);
+		// Every processCachedEvents trigger was just deleted, so one is created without checking for an existing one
+		if (claimable > 0) createDelayedTrigger(CONFIG.PROCESS_EVENTS_HANDLER, CONFIG.TRIGGER_DELAY);
+		if (inProgress > 0) {
+			scheduleTriggerIfMissing(CONFIG.RECOVERY_HANDLER, CONFIG.CLAIM_TIMEOUT_MS + CONFIG.TRIGGER_DELAY, triggers);
+		} else {
+			cleanupTriggers(CONFIG.RECOVERY_HANDLER, triggers);
+		}
 	});
 }
 
