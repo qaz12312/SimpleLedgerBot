@@ -3,6 +3,8 @@ const CONFIG = {
 	SHEET_ID: 'YOUR_SHEET_ID_HERE',
 	RECORD_SHEET_NAME: 'Accounting',
 	USAGE_SHEET_NAME: 'Usage',
+	LOG_SHEET_NAME: 'Log',
+	LOG_MAX_CELL_LENGTH: 10000,
 	ILLEGAL_SHEET_NAME: 'Illegal',
 	FIELD_GET_CURRENT_USAGE_COUNT: 'A1',
 	PUSH_URL: 'https://api.line.me/v2/bot/message/push',
