@@ -20,10 +20,16 @@ function doPost(e) {
 		// 	return ContentService.createTextOutput('Invalid Signature');
 		// }
 
-		// Save only the request body (a property value is limited to 9KB) for later processing.
+		// Save only the fields the handlers use (a property value is limited to 9KB) for later processing.
+		// Requests without a usable event (e.g. the "Verify" request of the LINE console) store nothing and create no trigger.
+		const events = buildEventsToCache(JSON.parse(e.postData.contents));
+		if (events.length === 0) {
+			return ContentService.createTextOutput('OK');
+		}
+
 		// The write needs no lock: every event has its own unique key, so the event is stored even if the lock below times out.
 		const eventKey = `${CONFIG.EVENT_KEY_PREFIX}${Utilities.getUuid()}`;
-		PropertiesService.getScriptProperties().setProperty(eventKey, JSON.stringify({ contents: e.postData.contents }));
+		PropertiesService.getScriptProperties().setProperty(eventKey, serializeCachedEvents(events));
 		let scheduled = false;
 		try {
 			// Lock so that the trigger check-then-create cannot interleave with another request
@@ -43,6 +49,74 @@ function doPost(e) {
 	} finally {
 		// Nothing to release: the response is returned by the try/catch above
 	}
+}
+
+/**
+ * Reduce webhook events to the fields handleEventsAsync uses. Without signature verification anyone can post to
+ * doPost, so what is stored is bounded: unauthorized users only get a short text and at most
+ * CONFIG.MAX_UNAUTHORIZED_EVENTS_PER_REQUEST events (they are only written to the Illegal sheet).
+ * @param {Object} body - parsed request body
+ * @return {Array<Object>}
+ */
+function buildEventsToCache(body) {
+	const events = Array.isArray(body && body.events) ? body.events : [];
+	const reduced = [];
+	let unauthorizedCount = 0;
+
+	for (const event of events) {
+		const userId = event && event.source && event.source.userId;
+		if (!userId) continue;
+
+		const isAllowed = CONFIG.ALLOWED_USERS.has(userId);
+		if (!isAllowed && ++unauthorizedCount > CONFIG.MAX_UNAUTHORIZED_EVENTS_PER_REQUEST) continue;
+
+		const item = { type: event.type, source: { userId } };
+		if (event.type === 'message' && event.message) {
+			item.message = { type: event.message.type, id: event.message.id };
+			if (event.message.type === 'text') {
+				const text = String(event.message.text ?? '');
+				item.message.text = isAllowed ? text : text.substring(0, CONFIG.UNAUTHORIZED_TEXT_MAX_LENGTH);
+			}
+		}
+		reduced.push(item);
+	}
+	return reduced;
+}
+
+/**
+ * Value stored in script properties (same format as before: the body is kept as a JSON string in `contents`).
+ * When it would exceed CONFIG.EVENT_MAX_BYTES, unauthorized users' events are dropped (last first) before anything else.
+ * @param {Array<Object>} events
+ * @return {string}
+ */
+function serializeCachedEvents(events) {
+	const serialize = list => JSON.stringify({ contents: JSON.stringify({ events: list }) });
+	let kept = events;
+	let value = serialize(kept);
+
+	while (getUtf8Length(value) > CONFIG.EVENT_MAX_BYTES) {
+		const dropIndex = kept.map(event => CONFIG.ALLOWED_USERS.has(event.source.userId)).lastIndexOf(false);
+		if (dropIndex === -1) break; // only authorized events left: store as is
+		kept = kept.filter((_, index) => index !== dropIndex);
+		value = serialize(kept);
+	}
+	return value;
+}
+
+/**
+ * @param {string} text
+ * @return {number} size in bytes when encoded as UTF-8
+ */
+function getUtf8Length(text) {
+	let bytes = 0;
+	for (let i = 0; i < text.length; i++) {
+		const code = text.charCodeAt(i);
+		if (code < 0x80) bytes += 1;
+		else if (code < 0x800) bytes += 2;
+		else if (code >= 0xD800 && code <= 0xDBFF) { bytes += 4; i++; } // surrogate pair
+		else bytes += 3;
+	}
+	return bytes;
 }
 
 /**
