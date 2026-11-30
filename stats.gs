@@ -24,10 +24,11 @@ function loadRecords(sheet) {
 /**
  * @param {Array} records
  * @return {{total: number, count: number, max: Object|null, min: Object|null, categories: Array<[string, number]>}}
- * categories are sorted by amount, descending
+ * categories are sorted by amount, descending. Category names are grouped case-insensitively (same as the
+ * category query) and shown with the spelling of their first record.
  */
 function summarizeRecords(records) {
-	const categoryTotals = new Map();
+	const categoryTotals = new Map(); // lower-cased name -> {label, amount}
 	let total = 0;
 	let max = null;
 	let min = null;
@@ -38,10 +39,15 @@ function summarizeRecords(records) {
 		if (!min || record.amount < min.amount) min = record;
 
 		const category = record.category || CONFIG.UNCATEGORIZED_LABEL;
-		categoryTotals.set(category, (categoryTotals.get(category) || 0) + record.amount);
+		const key = category.toLowerCase();
+		const entry = categoryTotals.get(key) || { label: category, amount: 0 };
+		entry.amount += record.amount;
+		categoryTotals.set(key, entry);
 	}
 
-	const categories = Array.from(categoryTotals.entries()).sort((a, b) => b[1] - a[1]);
+	const categories = Array.from(categoryTotals.values())
+		.map(({ label, amount }) => [label, amount])
+		.sort((a, b) => b[1] - a[1]);
 	return { total, count: records.length, max, min, categories };
 }
 
