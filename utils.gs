@@ -90,3 +90,20 @@ function cleanupTriggers(functionName) {
 		.filter(trigger => trigger.getHandlerFunction() === functionName)
 		.forEach(trigger => ScriptApp.deleteTrigger(trigger));
 }
+
+
+/**
+ * Run a function while holding the script-wide lock (throws if the lock cannot be acquired in time)
+ * @template T
+ * @param {function(): T} fn
+ * @return {T}
+ */
+function withScriptLock(fn) {
+	const lock = LockService.getScriptLock();
+	lock.waitLock(CONFIG.LOCK_TIMEOUT_MS);
+	try {
+		return fn();
+	} finally {
+		lock.releaseLock();
+	}
+}

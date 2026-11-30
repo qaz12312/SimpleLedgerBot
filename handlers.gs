@@ -12,7 +12,7 @@ function handleTextMessage(event, userId) {
 
 	try {
 		const now = new Date();
-		const reply = handleRecordCommand(userMsg, sheet, now)
+		const reply = handleRecordCommand(userMsg, sheet, now, event.message.id)
 			|| handleQueryCommands(userMsg, sheet, now)
 			|| getHelpText();
 		replyText(userId, reply);
@@ -23,20 +23,51 @@ function handleTextMessage(event, userId) {
 }
 
 /**
+ * Append the record once per LINE message: the message ID is stored in the same row, so when the event is processed again (retry after a crash, LINE redelivery) the existing row is reused instead of appending a duplicate.
  * @param {string} userMsg - User input message
  * @param {Sheet} sheet - Spreadsheet sheet for accounting
  * @param {Date} now - Current date and time
+ * @param {string} [messageId] - LINE message ID
  * @return {string|null} Response message or null if the message is not a record
  */
-function handleRecordCommand(userMsg, sheet, now) {
+function handleRecordCommand(userMsg, sheet, now, messageId) {
 	const parsed = parseRecord(userMsg);
 	if (!parsed) return null;
 
-	const timestamp = formatTimestamp(now);
-	sheet.appendRow([timestamp, parsed.amount, parsed.desc, parsed.category]);
+	const storedMessageId = messageId ? `${CONFIG.MESSAGE_ID_PREFIX}${messageId}` : '';
+	// The lookup and the append must not interleave with another execution handling the same message
+	const timestamp = withScriptLock(() => {
+		const existingTimestamp = storedMessageId ? findRecordTimestamp(sheet, storedMessageId) : null;
+		if (existingTimestamp) {
+			writeLog(LEVEL.INFO, `${CONFIG.PROGRAM_NAME}:handleRecordCommand`, 'Skip Duplicate Record', { messageId: messageId });
+			return existingTimestamp;
+		}
+
+		const newTimestamp = formatTimestamp(now);
+		sheet.appendRow([newTimestamp, parsed.amount, parsed.desc, parsed.category, storedMessageId]);
+		SpreadsheetApp.flush(); // make the row visible before the lock is released
+		return newTimestamp;
+	});
 
 	const categoryText = parsed.category ? ` Category：${parsed.category}` : '';
 	return `V, accounting successful!\n💰 Amount: ${formatMoney(parsed.amount)}\n📝 Description: ${parsed.desc}${categoryText}\n⏰ Time: ${timestamp}`;
+}
+
+/**
+ * @param {Sheet} sheet - Spreadsheet sheet for accounting
+ * @param {string} storedMessageId - message ID as stored in the sheet (with prefix)
+ * @return {string|null} Timestamp of the record saved for that message, or null if there is none
+ */
+function findRecordTimestamp(sheet, storedMessageId) {
+	const lastRow = sheet.getLastRow();
+	if (lastRow < 2) return null;
+
+	const ids = sheet.getRange(2, CONFIG.MESSAGE_ID_COLUMN, lastRow - 1, 1).getValues();
+	const index = ids.findIndex(([id]) => id === storedMessageId);
+	if (index === -1) return null;
+
+	const value = sheet.getRange(index + 2, 1).getValue();
+	return value instanceof Date ? formatTimestamp(value) : String(value);
 }
 
 /**

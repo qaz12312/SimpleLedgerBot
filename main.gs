@@ -20,10 +20,18 @@ function doPost(e) {
 		// 	return ContentService.createTextOutput('Invalid Signature');
 		// }
 
-		// Save the event data to PropertiesService for later processing
+		// Save only the request body (a property value is limited to 9KB) for later processing.
+		// The write needs no lock: every event has its own unique key, so the event is stored even if the lock below times out.
 		const eventKey = `${CONFIG.EVENT_KEY_PREFIX}${Utilities.getUuid()}`;
-		PropertiesService.getScriptProperties().setProperty(eventKey, JSON.stringify(e));
-		scheduleProcessCachedEvents();
+		PropertiesService.getScriptProperties().setProperty(eventKey, JSON.stringify({ contents: e.postData.contents }));
+		try {
+			// Lock so that the trigger check-then-create cannot interleave with another request
+			withScriptLock(scheduleProcessCachedEvents);
+		} catch (lockError) {
+			// An extra trigger is harmless (events are claimed atomically), a missing one would leave the event unprocessed
+			writeLog(LEVEL.WARN, `${CONFIG.PROGRAM_NAME}:doPost`, 'Schedule Without Lock', lockError);
+			scheduleProcessCachedEvents();
+		}
 
 		return ContentService.createTextOutput('OK');
 	} catch (error) {
@@ -36,10 +44,34 @@ function doPost(e) {
  * Create a trigger for processCachedEvents only if none exists
  */
 function scheduleProcessCachedEvents() {
+	scheduleTriggerIfMissing(CONFIG.PROCESS_EVENTS_HANDLER, CONFIG.TRIGGER_DELAY);
+}
+
+/**
+ * Safety net for crashed executions: runs after the claim timeout so events claimed by an
+ * execution that timed out or died are picked up again.
+ */
+function scheduleRecoveryTrigger() {
+	scheduleTriggerIfMissing(CONFIG.RECOVERY_HANDLER, CONFIG.CLAIM_TIMEOUT_MS + CONFIG.TRIGGER_DELAY);
+}
+
+/**
+ * Trigger entry point of the recovery safety net
+ */
+function recoverCachedEvents() {
+	cleanupTriggers(CONFIG.RECOVERY_HANDLER);
+	processCachedEvents();
+}
+
+/**
+ * @param {string} handlerName
+ * @param {number} delayMs
+ */
+function scheduleTriggerIfMissing(handlerName, delayMs) {
 	const hasTrigger = ScriptApp.getProjectTriggers()
-		.some(trigger => trigger.getHandlerFunction() === CONFIG.PROCESS_EVENTS_HANDLER);
+		.some(trigger => trigger.getHandlerFunction() === handlerName);
 	if (!hasTrigger) {
-		ScriptApp.newTrigger(CONFIG.PROCESS_EVENTS_HANDLER).timeBased().after(CONFIG.TRIGGER_DELAY).create();
+		ScriptApp.newTrigger(handlerName).timeBased().after(delayMs).create();
 	}
 }
 
@@ -52,37 +84,119 @@ function getCachedEventKeys(properties) {
 }
 
 /**
+ * @param {string} raw - stored property value
+ * @return {{contents: string, claimedAt: (number|undefined)}}
+ */
+function parseCachedEvent(raw) {
+	const stored = JSON.parse(raw);
+	// Events stored by older versions hold the whole doPost event object
+	if (stored.postData) return { contents: stored.postData.contents };
+	return stored;
+}
+
+/**
+ * @param {{claimedAt: (number|undefined)}} event
+ * @param {number} now - epoch milliseconds
+ * @return {boolean} true when another execution is still working on the event
+ */
+function isClaimActive(event, now) {
+	return Boolean(event.claimedAt) && now - event.claimedAt < CONFIG.CLAIM_TIMEOUT_MS;
+}
+
+/**
+ * Take the cached events that nobody is working on (never claimed, or claimed longer than CLAIM_TIMEOUT_MS ago).
+ * Events stay in script properties until they are processed, so an execution that dies midway
+ * does not lose them; processing is idempotent (see handleRecordCommand), so the retry cannot duplicate a record.
+ * @return {Array<{key: string, raw: string}>}
+ */
+function claimCachedEvents() {
+	return withScriptLock(() => {
+		const scriptProperties = PropertiesService.getScriptProperties();
+		const allProperties = scriptProperties.getProperties();
+		const now = Date.now();
+		const claimed = [];
+
+		for (const key of getCachedEventKeys(allProperties)) {
+			const raw = allProperties[key];
+			let event;
+			try {
+				event = parseCachedEvent(raw);
+			} catch (error) {
+				// Unreadable data can never be processed; hand it over so it is logged and removed
+				claimed.push({ key, raw });
+				continue;
+			}
+			if (isClaimActive(event, now)) continue;
+
+			scriptProperties.setProperty(key, JSON.stringify({ ...event, claimedAt: now }));
+			claimed.push({ key, raw });
+		}
+
+		if (claimed.length > 0) scheduleRecoveryTrigger();
+		return claimed;
+	});
+}
+
+/**
+ * After processing: schedule another run for events that can be claimed now,
+ * and keep (or drop) the recovery trigger depending on whether other executions still hold claims.
+ */
+function rescheduleAfterProcessing() {
+	withScriptLock(() => {
+		cleanupTriggers(CONFIG.PROCESS_EVENTS_HANDLER);
+
+		const allProperties = PropertiesService.getScriptProperties().getProperties();
+		const now = Date.now();
+		let claimable = 0;
+		let inProgress = 0;
+		for (const key of getCachedEventKeys(allProperties)) {
+			let active = false;
+			try {
+				active = isClaimActive(parseCachedEvent(allProperties[key]), now);
+			} catch (error) {
+				// Unreadable data is claimable so that it gets logged and removed
+			}
+			if (active) inProgress++; else claimable++;
+		}
+
+		if (claimable > 0) scheduleProcessCachedEvents();
+		if (inProgress > 0) scheduleRecoveryTrigger(); else cleanupTriggers(CONFIG.RECOVERY_HANDLER);
+	});
+}
+
+/**
  * Handle cached events (Triggered by doPost)
  */
 function processCachedEvents() {
 	try {
-		const scriptProperties = PropertiesService.getScriptProperties();
-		const allProperties = scriptProperties.getProperties();
-		const eventKeys = getCachedEventKeys(allProperties);
+		const cachedEvents = claimCachedEvents();
 
-		if (eventKeys.length === 0) {
-			writeLog(LEVEL.ERROR, `${CONFIG.PROGRAM_NAME}:processCachedEvents`, 'Get Data From Properties', 'No cached events found in script properties');
+		if (cachedEvents.length === 0) {
+			// Normal when another execution already took the events
+			writeLog(LEVEL.INFO, `${CONFIG.PROGRAM_NAME}:processCachedEvents`, 'Get Data From Properties', 'No claimable cached events found in script properties');
 			return;
 		}
 
-		// Process all cached events
-		for (const eventKey of eventKeys) {
+		// Process all claimed events (the lock is not held here, doPost stays responsive)
+		const scriptProperties = PropertiesService.getScriptProperties();
+		for (const { key, raw } of cachedEvents) {
 			try {
-				const event = JSON.parse(allProperties[eventKey]);
-				const body = JSON.parse(event.postData.contents);
+				const event = parseCachedEvent(raw);
+				const body = JSON.parse(event.contents);
 				handleEventsAsync(body);
 			} catch (error) {
-				writeLog(LEVEL.ERROR, `${CONFIG.PROGRAM_NAME}:processCachedEvents`, `Process Event ${eventKey}`, error);
+				writeLog(LEVEL.ERROR, `${CONFIG.PROGRAM_NAME}:processCachedEvents`, `Process Event ${key}`, error);
 			}
-			scriptProperties.deleteProperty(eventKey);
+			// Removed only after processing; if the execution dies before this line the event is retried
+			scriptProperties.deleteProperty(key);
 		}
 	} catch (error) {
 		writeLog(LEVEL.ERROR, `${CONFIG.PROGRAM_NAME}:processCachedEvents`, 'Process Events', error);
 	} finally {
-		// Replace the current trigger; events added during processing need a new one
-		cleanupTriggers(CONFIG.PROCESS_EVENTS_HANDLER);
-		if (getCachedEventKeys(PropertiesService.getScriptProperties().getProperties()).length > 0) {
-			scheduleProcessCachedEvents();
+		try {
+			rescheduleAfterProcessing();
+		} catch (error) {
+			writeLog(LEVEL.ERROR, `${CONFIG.PROGRAM_NAME}:processCachedEvents`, 'Reschedule Trigger', error);
 		}
 	}
 }
