@@ -138,11 +138,12 @@ function cleanupTriggers(functionName, triggers = ScriptApp.getProjectTriggers()
  * Run a function while holding the script-wide lock (throws if the lock cannot be acquired in time)
  * @template T
  * @param {function(): T} fn
+ * @param {number} [timeoutMs] - how long to wait for the lock
  * @return {T}
  */
-function withScriptLock(fn) {
+function withScriptLock(fn, timeoutMs = CONFIG.LOCK_TIMEOUT_MS) {
 	const lock = LockService.getScriptLock();
-	lock.waitLock(CONFIG.LOCK_TIMEOUT_MS);
+	lock.waitLock(timeoutMs);
 	try {
 		return fn();
 	} finally {

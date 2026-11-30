@@ -32,8 +32,9 @@ function doPost(e) {
 		PropertiesService.getScriptProperties().setProperty(eventKey, serializeCachedEvents(events));
 		let scheduled = false;
 		try {
-			// Lock so that the trigger check-then-create cannot interleave with another request
-			withScriptLock(scheduleProcessCachedEvents);
+			// Lock so that the trigger check-then-create cannot interleave with another request.
+			// Short wait: the lock can be held by a record write or a claim, and the webhook must answer within 2 seconds.
+			withScriptLock(scheduleProcessCachedEvents, CONFIG.DO_POST_LOCK_TIMEOUT_MS);
 			scheduled = true;
 		} catch (lockError) {
 			writeLog(LEVEL.WARN, `${CONFIG.PROGRAM_NAME}:doPost`, 'Schedule Without Lock', 'FAILED', lockError);
