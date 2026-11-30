@@ -19,12 +19,12 @@ function replyText(userId, message) {
 			})
 		});
 		if (response.getResponseCode() !== 200) {
-			writeLog(LEVEL.ERROR, `${CONFIG.PROGRAM_NAME}:replyText`, 'Send LINE Message', { statusCode: response.getResponseCode(), content: response.getContentText() });
+			writeLog(LEVEL.ERROR, `${CONFIG.PROGRAM_NAME}:replyText`, 'Send LINE Message', 'FAILED', { statusCode: response.getResponseCode(), content: response.getContentText() });
 			return;
 		}
 		recordSendTimes(`Reply Text Message:${message}`);
 	} catch (error) {
-		writeLog(LEVEL.EMERGENCY, `${CONFIG.PROGRAM_NAME}:replyText`, 'Send LINE Message', error);
+		writeLog(LEVEL.EMERGENCY, `${CONFIG.PROGRAM_NAME}:replyText`, 'Send LINE Message', 'FAILED', error);
 	}
 }
 
@@ -54,7 +54,7 @@ function getSendUsage() {
 		const currentCount = currentMonthCount + 1; // +1 for current message
 		return `📤 This month has sent ${currentCount} / ${CONFIG.MONTHLY_MESSAGE_LIMIT} messages`;
 	} catch (error) {
-		writeLog(LEVEL.EMERGENCY, `${CONFIG.PROGRAM_NAME}:getSendUsage`, 'Calculate Usage', error);
+		writeLog(LEVEL.EMERGENCY, `${CONFIG.PROGRAM_NAME}:getSendUsage`, 'Calculate Usage', 'FAILED', error);
 		return 'X, Unable to retrieve information usage records.';
 	}
 }
@@ -73,10 +73,10 @@ function parseUsageCount(rawValue) {
 		if (/^\d+(\.\d+)?$/.test(trimmed)) {
 			return parseFloat(trimmed);
 		}
-		writeLog(LEVEL.ERROR, `${CONFIG.PROGRAM_NAME}:getSendUsage`, 'Parse Usage Count', `Invalid format in cell ${CONFIG.FIELD_GET_CURRENT_USAGE_COUNT}: "${rawValue}"`);
+		writeLog(LEVEL.ERROR, `${CONFIG.PROGRAM_NAME}:getSendUsage`, 'Parse Usage Count', 'FAILED', `Invalid format in cell ${CONFIG.FIELD_GET_CURRENT_USAGE_COUNT}: "${rawValue}"`);
 		return null;
 	}
-	writeLog(LEVEL.ERROR, `${CONFIG.PROGRAM_NAME}:getSendUsage`, 'Parse Usage Count', `Invalid type in cell ${CONFIG.FIELD_GET_CURRENT_USAGE_COUNT}: ${typeof rawValue}`);
+	writeLog(LEVEL.ERROR, `${CONFIG.PROGRAM_NAME}:getSendUsage`, 'Parse Usage Count', 'FAILED', `Invalid type in cell ${CONFIG.FIELD_GET_CURRENT_USAGE_COUNT}: ${typeof rawValue}`);
 	return null;
 }
 

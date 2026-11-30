@@ -17,7 +17,7 @@ function handleTextMessage(event, userId) {
 			|| getHelpText();
 		replyText(userId, reply);
 	} catch (error) {
-		writeLog(LEVEL.EMERGENCY, `${CONFIG.PROGRAM_NAME}:handleTextMessage`, 'Process User Message', error);
+		writeLog(LEVEL.EMERGENCY, `${CONFIG.PROGRAM_NAME}:handleTextMessage`, 'Process User Message', 'FAILED', error);
 		replyText(userId, 'X, cannot process your request at the moment. Please try again later.');
 	}
 }
@@ -48,7 +48,7 @@ function handleRecordCommand(userMsg, sheet, now, messageId) {
 
 		const savedTimestamp = existingRow ? sheet.getRange(row, 1).getValue() : '';
 		if (savedTimestamp !== '') {
-			writeLog(LEVEL.INFO, `${CONFIG.PROGRAM_NAME}:handleRecordCommand`, 'Skip Duplicate Record', { messageId: messageId });
+			writeLog(LEVEL.INFO, `${CONFIG.PROGRAM_NAME}:handleRecordCommand`, 'Skip Duplicate Record', 'SUCCESS', { messageId: messageId });
 			return savedTimestamp instanceof Date ? formatTimestamp(savedTimestamp) : String(savedTimestamp);
 		}
 

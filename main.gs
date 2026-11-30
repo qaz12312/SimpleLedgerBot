@@ -7,7 +7,7 @@ function doPost(e) {
 	try {
 		// Validate request structure
 		if (!e || !e.postData || !e.postData.contents) {
-			writeLog(LEVEL.ERROR, `${CONFIG.PROGRAM_NAME}:doPost`, 'Validate Request', 'Missing postData or contents');
+			writeLog(LEVEL.ERROR, `${CONFIG.PROGRAM_NAME}:doPost`, 'Validate Request', 'FAILED', 'Missing postData or contents');
 			return ContentService.createTextOutput('Invalid Request');
 		}
 
@@ -29,13 +29,13 @@ function doPost(e) {
 			withScriptLock(scheduleProcessCachedEvents);
 		} catch (lockError) {
 			// An extra trigger is harmless (events are claimed atomically), a missing one would leave the event unprocessed
-			writeLog(LEVEL.WARN, `${CONFIG.PROGRAM_NAME}:doPost`, 'Schedule Without Lock', lockError);
+			writeLog(LEVEL.WARN, `${CONFIG.PROGRAM_NAME}:doPost`, 'Schedule Without Lock', 'FAILED', lockError);
 			scheduleProcessCachedEvents();
 		}
 
 		return ContentService.createTextOutput('OK');
 	} catch (error) {
-		writeLog(LEVEL.EMERGENCY, `${CONFIG.PROGRAM_NAME}:doPost`, 'Respond', error);
+		writeLog(LEVEL.EMERGENCY, `${CONFIG.PROGRAM_NAME}:doPost`, 'Respond', 'FAILED', error);
 		return ContentService.createTextOutput('Error');
 	}
 }
@@ -173,7 +173,7 @@ function processCachedEvents() {
 
 		if (cachedEvents.length === 0) {
 			// Normal when another execution already took the events
-			writeLog(LEVEL.INFO, `${CONFIG.PROGRAM_NAME}:processCachedEvents`, 'Get Data From Properties', 'No claimable cached events found in script properties');
+			writeLog(LEVEL.INFO, `${CONFIG.PROGRAM_NAME}:processCachedEvents`, 'Get Data From Properties', 'SUCCESS', 'No claimable cached events found in script properties');
 			return;
 		}
 
@@ -185,18 +185,18 @@ function processCachedEvents() {
 				const body = JSON.parse(event.contents);
 				handleEventsAsync(body);
 			} catch (error) {
-				writeLog(LEVEL.ERROR, `${CONFIG.PROGRAM_NAME}:processCachedEvents`, `Process Event ${key}`, error);
+				writeLog(LEVEL.ERROR, `${CONFIG.PROGRAM_NAME}:processCachedEvents`, `Process Event ${key}`, 'FAILED', error);
 			}
 			// Removed only after processing; if the execution dies before this line the event is retried
 			scriptProperties.deleteProperty(key);
 		}
 	} catch (error) {
-		writeLog(LEVEL.ERROR, `${CONFIG.PROGRAM_NAME}:processCachedEvents`, 'Process Events', error);
+		writeLog(LEVEL.ERROR, `${CONFIG.PROGRAM_NAME}:processCachedEvents`, 'Process Events', 'FAILED', error);
 	} finally {
 		try {
 			rescheduleAfterProcessing();
 		} catch (error) {
-			writeLog(LEVEL.ERROR, `${CONFIG.PROGRAM_NAME}:processCachedEvents`, 'Reschedule Trigger', error);
+			writeLog(LEVEL.ERROR, `${CONFIG.PROGRAM_NAME}:processCachedEvents`, 'Reschedule Trigger', 'FAILED', error);
 		}
 	}
 }
@@ -208,7 +208,7 @@ function handleEventsAsync(body) {
 	try {
 		const events = body.events;
 		if (!Array.isArray(events)) {
-			writeLog(LEVEL.ERROR, `${CONFIG.PROGRAM_NAME}:handleEventsAsync`, 'Validate Events', {
+			writeLog(LEVEL.ERROR, `${CONFIG.PROGRAM_NAME}:handleEventsAsync`, 'Validate Events', 'FAILED', {
 				message: 'Events is not an array',
 				events: events || 'undefined'
 			});
@@ -225,7 +225,7 @@ function handleEventsAsync(body) {
 				if (!illegalAccessSheet) { continue; }
 				const userAction = getUserActionDescription(event);
 				illegalAccessSheet.appendRow([formatTimestamp(new Date()), userId, userAction]);
-				writeLog(LEVEL.INFO, `${CONFIG.PROGRAM_NAME}:handleEventsAsync`, 'Log Illegal Access', { userId: userId, requestType: userAction });
+				writeLog(LEVEL.INFO, `${CONFIG.PROGRAM_NAME}:handleEventsAsync`, 'Log Illegal Access', 'SUCCESS', { userId: userId, requestType: userAction });
 				continue;
 			}
 
@@ -234,7 +234,7 @@ function handleEventsAsync(body) {
 			}
 		}
 	} catch (error) {
-		writeLog(LEVEL.EMERGENCY, `${CONFIG.PROGRAM_NAME}:handleEventsAsync`, 'Handle Events', error);
+		writeLog(LEVEL.EMERGENCY, `${CONFIG.PROGRAM_NAME}:handleEventsAsync`, 'Handle Events', 'FAILED', error);
 	}
 }
 

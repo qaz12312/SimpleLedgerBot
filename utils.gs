@@ -6,7 +6,7 @@ function getSheet(sheetName) {
 	try {
 		return SpreadsheetApp.openById(CONFIG.SHEET_ID).getSheetByName(sheetName);
 	} catch (error) {
-		writeLog(LEVEL.EMERGENCY, `${CONFIG.PROGRAM_NAME}:getSheet`, 'Open Sheet', `Failed to open sheet: ${sheetName}`);
+		writeLog(LEVEL.EMERGENCY, `${CONFIG.PROGRAM_NAME}:getSheet`, 'Open Sheet', 'FAILED', `Failed to open sheet: ${sheetName}`);
 		return null;
 	}
 }

@@ -5,6 +5,7 @@
 - 20261130
     - refactor: 拆分為 `config.gs`、`main.gs`、`handlers.gs`、`stats.gs`、`line.gs`、`utils.gs`
     - fix: `doPost` 不再讀取 `e.headers`（Apps Script 的事件物件沒有 `headers`，讀取會丟例外導致所有 webhook 失敗）；`verifySignature` 保留但標註未使用
+    - fix: `writeLog` 呼叫補上 `state` 參數（`log.gs` 簽名為 `level, programName, action, state, info`，原本少傳一個，錯誤物件被當成 `state`、`info` 變成 `undefined`，錯誤訊息與 stack 不會被記錄）
     - fix: 記帳不漏也不重複：以 `LockService` 保護事件領取與 trigger 排程；事件處理完才刪除，執行逾時/中斷時由 `recoverCachedEvents` 補處理；每筆記帳先在 `Accounting` 工作表 `MESSAGE_ID_COLUMN` 欄寫入 `LINE:{message.id}` 再寫入資料，重跑時沿用同一列（缺資料則補寫），不會重複新增
     - fix: 說明與分類以純文字寫入並在讀取時轉成字串，純數字分類（如 `2025`、`007`）不再導致分類查詢失敗；`=` 開頭的說明不會被當成公式
     - fix: webhook 暫存只存 request body（Script Properties 單一值上限約 9KB）；取不到鎖時仍會儲存事件並排程
