@@ -40,7 +40,7 @@ function appendToLogSheet(row) {
 function getLogSheet() {
   if (logSheetCache) return logSheetCache;
 
-  const spreadsheet = SpreadsheetApp.openById(CONFIG.SHEET_ID);
+  const spreadsheet = getSpreadsheet();
   let sheet = spreadsheet.getSheetByName(CONFIG.LOG_SHEET_NAME);
   if (!sheet) {
     try {

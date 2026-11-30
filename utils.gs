@@ -1,10 +1,29 @@
+// Cached for the duration of one execution, so the spreadsheet is opened once instead of once per getSheet call
+let spreadsheetCache = null;
+const sheetCache = {};
+
+/**
+ * Open the accounting spreadsheet (no logging, so it can also be used by writeLog without recursion)
+ * @return {Spreadsheet}
+ */
+function getSpreadsheet() {
+	if (!spreadsheetCache) {
+		spreadsheetCache = SpreadsheetApp.openById(CONFIG.SHEET_ID);
+	}
+	return spreadsheetCache;
+}
+
 /**
  * @param {string} sheetName
  * @return {Sheet|null}
  */
 function getSheet(sheetName) {
+	if (sheetCache[sheetName]) return sheetCache[sheetName];
+
 	try {
-		return SpreadsheetApp.openById(CONFIG.SHEET_ID).getSheetByName(sheetName);
+		const sheet = getSpreadsheet().getSheetByName(sheetName);
+		if (sheet) sheetCache[sheetName] = sheet; // a missing sheet (null) is looked up again next time
+		return sheet;
 	} catch (error) {
 		writeLog(LEVEL.EMERGENCY, `${CONFIG.PROGRAM_NAME}:getSheet`, 'Open Sheet', 'FAILED', `Failed to open sheet: ${sheetName}`);
 		return null;

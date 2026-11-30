@@ -144,19 +144,17 @@ function parseDateQuery(text) {
 
 /**
  * Parse user input message to extract record details
- * @param {string} text - User input message
+ * @param {string} text - User input message, already normalized with normalizeText
  * @return {Object|null} {amount, desc, category} or null if parsing fails
  */
 function parseRecord(text) {
-	const cleaned = normalizeText(text);
-
 	const patterns = [
 		/^(\d+(?:\.\d+)?)\s+(.+)\s+@(.+)$/, // Money Description @Category
 		/^(\d+(?:\.\d+)?)\s+(.+)$/			// Money Description
 	];
 
 	for (const pattern of patterns) {
-		const match = cleaned.match(pattern);
+		const match = text.match(pattern);
 		if (match) {
 			return {
 				amount: parseFloat(match[1]),

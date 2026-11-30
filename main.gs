@@ -216,12 +216,13 @@ function handleEventsAsync(body) {
 		}
 
 		const validEvents = events.filter(event => event?.source?.userId);
-		const illegalAccessSheet = getSheet(CONFIG.ILLEGAL_SHEET_NAME);
 
 		for (const event of validEvents) {
 			const userId = event.source.userId;
 
 			if (!CONFIG.ALLOWED_USERS.has(userId)) {
+				// Only opened when there is an unauthorized user to record
+				const illegalAccessSheet = getSheet(CONFIG.ILLEGAL_SHEET_NAME);
 				if (!illegalAccessSheet) { continue; }
 				const userAction = getUserActionDescription(event);
 				illegalAccessSheet.appendRow([formatTimestamp(new Date()), userId, userAction]);
