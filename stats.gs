@@ -96,7 +96,8 @@ function formatPercent(ratio) {
  * @return {string} e.g. "+1,200 (+12.5%)"; percentage is N/A when previous is 0
  */
 function formatChange(current, previous) {
-	const diff = current - previous;
+	// 四捨五入到分：浮點誤差（如 0.1 + 0.2 與 0.3）否則會顯示成 +0；`|| 0` 把 -0 轉成 0
+	const diff = Math.round((current - previous) * 100) / 100 || 0;
 	const sign = diff > 0 ? '+' : '';
 	const percent = previous === 0 ? 'N/A' : `${sign}${formatPercent(diff / previous)}`;
 	return `${sign}${formatMoney(diff)} (${percent})`;

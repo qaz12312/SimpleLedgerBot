@@ -24,7 +24,7 @@ function getSheet(sheetName) {
 	try {
 		sheet = getSpreadsheet().getSheetByName(sheetName);
 	} catch (error) {
-		writeLog(LEVEL.EMERGENCY, 'utils.gs:getSheet', 'Open Sheet', 'FAILED', `Failed to open sheet: ${sheetName}`);
+		writeLog(LEVEL.EMERGENCY, 'utils.gs:getSheet', `Open Sheet: ${sheetName}`, 'FAILED', error);
 	} finally {
 		if (sheet) sheetCache[sheetName] = sheet; // a missing sheet (null) is looked up again next time
 	}
@@ -132,7 +132,6 @@ function cleanupTriggers(functionName, triggers = ScriptApp.getProjectTriggers()
 		.filter(trigger => trigger.getHandlerFunction() === functionName)
 		.forEach(trigger => ScriptApp.deleteTrigger(trigger));
 }
-
 
 /**
  * Run a function while holding the script-wide lock (throws if the lock cannot be acquired in time)

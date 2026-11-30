@@ -34,5 +34,6 @@ const CONFIG = {
 	TREND_FLAT_THRESHOLD: 0.1,
 	UNCATEGORIZED_LABEL: 'Uncategorized',
 	DAYS_PER_WEEK: 7,
+	REMINDER_TEXT: '✏️ 今天記帳了沒？\n\n🥬 @食｜菜市場、早/中/晚餐、全聯、水果\n💊 @醫藥｜掛號、拿藥、保健品\n👕 @衣｜買/改衣服\n🏠 @住｜1F瓦斯、北健電視、衛生紙日用品\n🚌 @行｜台鐵/高鐵\n⛽ @行-汽機車｜加油/機油、保險、停車、罰單\n✈️ @玩｜出遊、聚會\n🏃 @運動｜太鼓、學費、游泳\n📦 @其他｜拜拜、訂報紙、卡儲值',
 	LINE_TEXT_MAX_LENGTH: 5000
 };

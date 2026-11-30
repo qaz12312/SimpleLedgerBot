@@ -16,15 +16,18 @@
 
 #### 變更
 - 未指定分類的記帳在報表中改顯示 `Uncategorized`（`CONFIG.UNCATEGORIZED_LABEL`）
+- 每日記帳提醒的內容移到 `CONFIG.REMINDER_TEXT`（原本寫死在 `job.gs` 的 `notifyToRecord`）
 
 #### 修正
 - 記帳可靠性
     - 記帳不漏也不重複：以 `LockService` 保護事件領取與 trigger 排程；事件處理完才刪除，執行逾時/中斷時由 `recoverCachedEvents` 補處理
     - 每筆記帳先在記帳工作表（`CONFIG.RECORD_SHEET_NAME`）的 `MESSAGE_ID_COLUMN` 欄寫入 `LINE:{message.id}` 再寫入資料，重跑時沿用同一列（缺資料則補寫），不會重複新增
     - webhook 暫存只存 request body（Script Properties 單一值上限約 9KB）；取不到鎖時仍會儲存事件並排程
-    - `handleEventsAsync` 未定義變數 `userSend`、`replyText` 未定義變數 `result`；非白名單使用者不再中斷後續事件處理
+    - `handleEventsAsync` 未定義變數 `userSend`、`replyText` 未定義變數 `result`；非白名單使用者不再中斷後續事件處理；每個事件各自攔截例外（`handleSingleEvent`），單一事件失敗不會跳過同批後面的事件
 - 輸入處理
     - 金額為 0 的記帳（如 `0 test`）不再被記錄，改回覆錯誤訊息，避免成為最低單筆
+    - 金額過大（如 400 位數，解析結果為 `Infinity`）的記帳不再被記錄，改回覆錯誤訊息
+    - 記帳成功回覆的 `Category` 後面改用半形冒號，與其他欄位一致
     - 說明與分類以純文字寫入並在讀取時轉成字串，純數字分類（如 `2025`、`007`）不再導致分類查詢失敗；`=` 開頭的說明不會被當成公式
 - webhook
     - `doPost` 不再讀取 `e.headers`（Apps Script 的事件物件沒有 `headers`，讀取會丟例外導致所有 webhook 失敗）；`verifySignature` 保留但標註未使用
@@ -35,9 +38,11 @@
     - 本月訊息數統計（`getCurrentMonthMessageCount`）改以 `CONFIG.TIMEZONE` 判斷年月，與記帳與報表一致；略過空白或無效的時間欄
     - `getDaysInMonth` 改用 UTC 運算，不受 Script 時區影響
     - 月報與年報的分類統計改為不分大小寫合併（與分類查詢一致），顯示第一筆紀錄的寫法
+    - `formatChange` 先四捨五入到分再比較，浮點誤差不再顯示 `+0 (+0.0%)` 或 `-0`
 - 日誌
     - 日誌改寫入試算表 `Log` 工作表（每筆一列，append 不再讀寫整個檔案；不存在時自動建立）、時區改用 `CONFIG.TIMEZONE`、移除未使用的 `LOG_FILE_ID`
     - `writeLog` 寫入失敗只輸出 console，不再丟出例外中斷呼叫端
+    - `getSheet` 開啟工作表失敗時把錯誤物件傳給 `writeLog`（原本只記工作表名稱，失敗原因遺失）
     - `writeLog` 呼叫補上 `state` 參數（`log.gs` 簽名為 `level, programName, action, state, info`，原本少傳一個，錯誤物件被當成 `state`、`info` 變成 `undefined`，錯誤訊息與 stack 不會被記錄）
 
 #### 安全性

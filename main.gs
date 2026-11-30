@@ -339,25 +339,38 @@ function handleEventsAsync(body) {
 		const validEvents = events.filter(event => isAcceptableUserId(event?.source?.userId));
 
 		for (const event of validEvents) {
-			const userId = event.source.userId;
-
-			if (!CONFIG.ALLOWED_USERS.has(userId)) {
-				// Only opened when there is an unauthorized user to record
-				const illegalAccessSheet = getSheet(CONFIG.ILLEGAL_SHEET_NAME);
-				if (!illegalAccessSheet) { continue; }
-				const userAction = getUserActionDescription(event);
-				illegalAccessSheet.appendRow([formatTimestamp(new Date()), escapeFormula(userId), escapeFormula(userAction)]);
-				continue;
-			}
-
-			if (event.type === 'message' && event.message?.type === 'text') {
-				handleTextMessage(event, userId);
+			// 每個事件各自攔截例外，某一個事件失敗不會跳過後面的事件
+			try {
+				handleSingleEvent(event);
+			} catch (error) {
+				writeLog(LEVEL.ERROR, 'main.gs:handleEventsAsync', `Handle Event ${event.type}`, 'FAILED', error);
 			}
 		}
 	} catch (error) {
 		writeLog(LEVEL.EMERGENCY, 'main.gs:handleEventsAsync', 'Handle Events', 'FAILED', error);
 	} finally {
-		// Nothing to release: sheets are cached per execution and locks are released by their own callers
+		// 無需釋放的資源：工作表在每次執行內快取，鎖由各自的呼叫端釋放
+	}
+}
+
+/**
+ * 處理單一事件：非白名單使用者寫入未授權紀錄工作表；白名單使用者的文字訊息交給 handleTextMessage
+ * @param {Object} event - 已通過 isAcceptableUserId 檢查的事件
+ */
+function handleSingleEvent(event) {
+	const userId = event.source.userId;
+
+	if (!CONFIG.ALLOWED_USERS.has(userId)) {
+		// 有未授權使用者要記錄時才開啟此工作表
+		const illegalAccessSheet = getSheet(CONFIG.ILLEGAL_SHEET_NAME);
+		if (!illegalAccessSheet) return;
+		const userAction = getUserActionDescription(event);
+		illegalAccessSheet.appendRow([formatTimestamp(new Date()), escapeFormula(userId), escapeFormula(userAction)]);
+		return;
+	}
+
+	if (event.type === 'message' && event.message?.type === 'text') {
+		handleTextMessage(event, userId);
 	}
 }
 

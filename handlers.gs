@@ -37,7 +37,9 @@ function handleTextMessage(event, userId) {
 function handleRecordCommand(userMsg, sheet, now, messageId) {
 	const parsed = parseRecord(userMsg);
 	if (!parsed) return null;
-	// A zero amount (e.g. "0 test", "0.00 test") would be saved as a record and become the lowest single expense
+	// 極長的數字（如 400 位數）會被解析成 Infinity，不能寫入
+	if (!Number.isFinite(parsed.amount)) return 'X, accounting failed: amount is too large.';
+	// 金額為 0（如 "0 test"、"0.00 test"）若被記錄，會成為最低單筆支出
 	if (!(parsed.amount > 0)) return 'X, accounting failed: amount must be greater than 0.';
 
 	const storedMessageId = messageId ? `${CONFIG.MESSAGE_ID_PREFIX}${messageId}` : '';
@@ -61,7 +63,7 @@ function handleRecordCommand(userMsg, sheet, now, messageId) {
 		return newTimestamp;
 	});
 
-	const categoryText = parsed.category ? ` Category：${parsed.category}` : '';
+	const categoryText = parsed.category ? ` Category: ${parsed.category}` : '';
 	return `V, accounting successful!\n💰 Amount: ${formatMoney(parsed.amount)}\n📝 Description: ${parsed.desc}${categoryText}\n⏰ Time: ${timestamp}`;
 }
 
