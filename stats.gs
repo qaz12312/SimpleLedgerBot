@@ -247,26 +247,33 @@ function buildYearlyReport(records, year, nowParts) {
 }
 
 /**
- * Compare the current month with the previous month and the same month last year, plus year-to-date total
+ * Compare the current month so far with the same days of the previous month and of the same month last year
+ * (day 1 to today, limited to the length of the compared month), plus year-to-date total.
+ * The full-month total of each compared month is shown for reference only.
  * @param {Array} records - all records
  * @param {{year: number, month: number, day: number}} nowParts
  * @return {string}
  */
 function buildTrendComparison(records, nowParts) {
-	const { year, month } = nowParts;
-	const monthTotal = (y, m) => sumAmount(records.filter(r => r.year === y && r.month === m));
+	const { year, month, day } = nowParts;
+	const monthRecords = (y, m) => records.filter(r => r.year === y && r.month === m);
+	const periodDays = (y, m) => Math.min(day, getDaysInMonth(y, m));
+	const periodTotal = (y, m) => sumAmount(monthRecords(y, m).filter(r => r.day <= periodDays(y, m)));
+	const describePeriod = (y, m) => `${formatYearMonthDay(y, m)} (day 1-${periodDays(y, m)})`;
+	const compareLine = (y, m, current) => {
+		const total = periodTotal(y, m);
+		return `vs ${describePeriod(y, m)}: ${formatMoney(total)}, change ${formatChange(current, total)} [full month: ${formatMoney(sumAmount(monthRecords(y, m)))}]`;
+	};
 
-	const current = monthTotal(year, month);
+	const current = periodTotal(year, month);
 	const { year: prevYear, month: prevMonth } = getPreviousMonth(year, month);
-	const previous = monthTotal(prevYear, prevMonth);
-	const lastYearSame = monthTotal(year - 1, month);
 	const yearToDate = sumAmount(records.filter(r => r.year === year));
 
 	return [
 		`${formatYearMonthDay(year, month)} Trend Comparison`,
-		`This Month (so far): ${formatMoney(current)}`,
-		`vs ${formatYearMonthDay(prevYear, prevMonth)}: ${formatMoney(previous)}, change ${formatChange(current, previous)}`,
-		`vs ${formatYearMonthDay(year - 1, month)}: ${formatMoney(lastYearSame)}, change ${formatChange(current, lastYearSame)}`,
+		`This Month (day 1-${day}): ${formatMoney(current)}`,
+		compareLine(prevYear, prevMonth, current),
+		compareLine(year - 1, month, current),
 		`${year} Year-to-date Total: ${formatMoney(yearToDate)}`
 	].join('\n');
 }

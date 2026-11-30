@@ -178,6 +178,6 @@ function getHelpText() {
 ▪️:2025          ← Yearly Report
 ▪️:2025/06       ← Monthly Report (also :2025-06, :202506)
 ▪️:2025/06/29    ← Daily Details (also :2025-06-29, :20250629)
-▪️:trend         ← This Month vs Last Month / Last Year, Year-to-date
+▪️:trend         ← This Month vs Same Days of Last Month / Last Year, Year-to-date
 ▪️Category       ← All-time Total of a Category`;
 }
