@@ -35,6 +35,8 @@ function handleTextMessage(event, userId) {
 function handleRecordCommand(userMsg, sheet, now, messageId) {
 	const parsed = parseRecord(userMsg);
 	if (!parsed) return null;
+	// A zero amount (e.g. "0 test", "0.00 test") would be saved as a record and become the lowest single expense
+	if (!(parsed.amount > 0)) return 'X, accounting failed: amount must be greater than 0.';
 
 	const storedMessageId = messageId ? `${CONFIG.MESSAGE_ID_PREFIX}${messageId}` : '';
 	// The lookup and the writes must not interleave with another execution handling the same message

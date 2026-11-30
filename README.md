@@ -9,6 +9,7 @@
     - fix: 本月訊息數統計（`getCurrentMonthMessageCount`）改以 `CONFIG.TIMEZONE` 判斷年月，與記帳與報表一致；略過空白或無效的時間欄；`getDaysInMonth` 改用 UTC 運算，不受 Script 時區影響
     - fix: LINE 推播加上 `muteHttpExceptions`，4xx/5xx 時可記錄回應狀態碼與 LINE 回傳的錯誤內容（原本只會丟出例外，原因遺失）
     - fix: 月報與年報的分類統計改為不分大小寫合併（與分類查詢一致），顯示第一筆紀錄的寫法
+    - fix: 金額為 0 的記帳（如 `0 test`）不再被記錄，改回覆錯誤訊息，避免成為最低單筆
     - fix: `writeLog` 呼叫補上 `state` 參數（`log.gs` 簽名為 `level, programName, action, state, info`，原本少傳一個，錯誤物件被當成 `state`、`info` 變成 `undefined`，錯誤訊息與 stack 不會被記錄）
     - fix: 記帳不漏也不重複：以 `LockService` 保護事件領取與 trigger 排程；事件處理完才刪除，執行逾時/中斷時由 `recoverCachedEvents` 補處理；每筆記帳先在 `Accounting` 工作表 `MESSAGE_ID_COLUMN` 欄寫入 `LINE:{message.id}` 再寫入資料，重跑時沿用同一列（缺資料則補寫），不會重複新增
     - fix: 說明與分類以純文字寫入並在讀取時轉成字串，純數字分類（如 `2025`、`007`）不再導致分類查詢失敗；`=` 開頭的說明不會被當成公式
