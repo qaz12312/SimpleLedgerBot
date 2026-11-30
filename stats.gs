@@ -320,3 +320,32 @@ function buildCategoryReport(records, categoryName) {
 		`各年度：\n${yearLines}`
 	].join('\n');
 }
+
+/**
+ * 目前有紀錄的分類清單（不分大小寫合併，顯示第一筆紀錄的寫法；不含未分類）
+ * @param {Array} records - 所有紀錄
+ * @return {string[]} 依分類名稱排序
+ */
+function listCategories(records) {
+	const labels = new Map(); // 小寫名稱 -> 顯示名稱
+	for (const record of records) {
+		if (!record.category) continue;
+		const key = record.category.toLowerCase();
+		if (!labels.has(key)) labels.set(key, record.category);
+	}
+	return Array.from(labels.values()).sort((a, b) => a.localeCompare(b));
+}
+
+/**
+ * 查詢的分類不存在時的回覆：列出目前有的分類
+ * @param {Array} records - 所有紀錄
+ * @param {string} categoryName - 使用者查詢的分類
+ * @return {string}
+ */
+function buildCategoryNotFoundReply(records, categoryName) {
+	const categories = listCategories(records);
+	const list = categories.length > 0
+		? categories.map(c => `・${c}`).join('\n')
+		: '（目前沒有任何分類）';
+	return `❌找不到分類「${categoryName}」\n目前有的分類：\n${list}`;
+}

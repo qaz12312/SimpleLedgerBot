@@ -1,6 +1,6 @@
 // ========== 檔案說明 ==========
 // 文字訊息處理：判斷訊息是記帳還是查詢，並產生回覆內容。
-// 記帳格式：`金額 說明 [@分類]`；查詢格式：`:年[月[日]]`、`:trend`、`分類名稱`
+// 記帳格式：`金額 說明 [@分類]`；查詢格式：`:年[月[日]]`、`:trend`、`:分類名稱`
 // =============================
 
 /**
@@ -105,7 +105,7 @@ function findRecordRow(sheet, storedMessageId) {
  * 支援的查詢：
  *  - `:{年}`、`:{年}{分隔}{月}`、`:{年}{分隔}{月}{分隔}{日}`（分隔為 `/`、`-` 或不加）
  *  - `:trend`（本月與先前期間比較，不分大小寫）
- *  - `{分類}`（該分類的歷年總額）
+ *  - `:{分類}`（該分類的歷年總額；分類不存在時回覆目前有的分類清單）
  * @param {string} userMsg - 使用者輸入（已正規化）
  * @param {Sheet} sheet - 記帳工作表
  * @param {Date} now - 目前時間
@@ -118,18 +118,21 @@ function handleQueryCommands(userMsg, sheet, now) {
 		return buildTrendComparison(loadRecords(sheet), toDateParts(now));
 	}
 
-	if (userMsg.startsWith(':')) {
-		const query = parseDateQuery(userMsg);
-		if (!query) return null;
+	if (!userMsg.startsWith(':')) return null;
 
-		const records = loadRecords(sheet);
+	const query = parseDateQuery(userMsg);
+	const records = loadRecords(sheet);
+	if (query) {
 		const nowParts = toDateParts(now);
 		if (query.day) return buildDailyReport(records, query);
 		if (query.month) return buildMonthlyReport(records, query.year, query.month, nowParts);
 		return buildYearlyReport(records, query.year, nowParts);
 	}
 
-	return buildCategoryReport(loadRecords(sheet), userMsg);
+	// 長得像日期但無效（如 `:2025/02/30`）的輸入不當作分類，維持顯示操作說明
+	const categoryName = userMsg.slice(1).trim();
+	if (!categoryName || /^[\d/-]+$/.test(categoryName)) return null;
+	return buildCategoryReport(records, categoryName) || buildCategoryNotFoundReply(records, categoryName);
 }
 
 /**
@@ -188,5 +191,5 @@ function getHelpText() {
 ▪️:2025/06    ← 月報（也可用 :2025-06、:202506）
 ▪️:2025/06/29 ← 日明細（也可用 :2025-06-29、:20250629）
 ▪️:trend      ← 本月與上月、去年同月的同期比較，以及今年累計
-▪️分類名稱     ← 該分類的歷年總額`;
+▪️:分類名稱    ← 該分類的歷年總額（分類不存在時列出現有分類）`;
 }
