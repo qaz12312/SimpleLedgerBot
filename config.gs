@@ -1,5 +1,4 @@
 const CONFIG = {
-	PROGRAM_NAME: 'Current_File',
 	SHEET_ID: 'YOUR_SHEET_ID_HERE',
 	RECORD_SHEET_NAME: 'Accounting',
 	USAGE_SHEET_NAME: 'Usage',

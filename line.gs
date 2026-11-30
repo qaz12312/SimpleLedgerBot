@@ -21,12 +21,12 @@ function replyText(userId, message) {
 			muteHttpExceptions: true
 		});
 		if (response.getResponseCode() !== 200) {
-			writeLog(LEVEL.ERROR, `${CONFIG.PROGRAM_NAME}:replyText`, 'Send LINE Message', 'FAILED', { statusCode: response.getResponseCode(), content: response.getContentText() });
+			writeLog(LEVEL.ERROR, 'line.gs:replyText', 'Send LINE Message', 'FAILED', { statusCode: response.getResponseCode(), content: response.getContentText() });
 			return;
 		}
 		recordSendTimes(`Reply Text Message:${message}`);
 	} catch (error) {
-		writeLog(LEVEL.EMERGENCY, `${CONFIG.PROGRAM_NAME}:replyText`, 'Send LINE Message', 'FAILED', error);
+		writeLog(LEVEL.EMERGENCY, 'line.gs:replyText', 'Send LINE Message', 'FAILED', error);
 	} finally {
 		// Nothing to release: the HTTP request is complete once fetch returns
 	}
@@ -50,7 +50,7 @@ function buildPushText(message, usage) {
 	if (lastLineBreak > 0) body = body.substring(0, lastLineBreak);
 	if (/[\uD800-\uDBFF]$/.test(body)) body = body.slice(0, -1); // do not leave half of an emoji
 
-	writeLog(LEVEL.WARN, `${CONFIG.PROGRAM_NAME}:buildPushText`, 'Truncate Message', 'SUCCESS', { originalLength: message.length });
+	writeLog(LEVEL.WARN, 'line.gs:buildPushText', 'Truncate Message', 'SUCCESS', { originalLength: message.length });
 	return `${body}${notice}${suffix}`;
 }
 
@@ -80,7 +80,7 @@ function getSendUsage() {
 			usage = `📤 This month has sent ${currentCount} / ${CONFIG.MONTHLY_MESSAGE_LIMIT} messages`;
 		}
 	} catch (error) {
-		writeLog(LEVEL.EMERGENCY, `${CONFIG.PROGRAM_NAME}:getSendUsage`, 'Calculate Usage', 'FAILED', error);
+		writeLog(LEVEL.EMERGENCY, 'line.gs:getSendUsage', 'Calculate Usage', 'FAILED', error);
 	} finally {
 		// Nothing to release: usage keeps the unavailable text unless it was calculated
 	}
@@ -101,10 +101,10 @@ function parseUsageCount(rawValue) {
 		if (/^\d+(\.\d+)?$/.test(trimmed)) {
 			return parseFloat(trimmed);
 		}
-		writeLog(LEVEL.ERROR, `${CONFIG.PROGRAM_NAME}:getSendUsage`, 'Parse Usage Count', 'FAILED', `Invalid format in cell ${CONFIG.FIELD_GET_CURRENT_USAGE_COUNT}: "${rawValue}"`);
+		writeLog(LEVEL.ERROR, 'line.gs:parseUsageCount', 'Parse Usage Count', 'FAILED', `Invalid format in cell ${CONFIG.FIELD_GET_CURRENT_USAGE_COUNT}: "${rawValue}"`);
 		return null;
 	}
-	writeLog(LEVEL.ERROR, `${CONFIG.PROGRAM_NAME}:getSendUsage`, 'Parse Usage Count', 'FAILED', `Invalid type in cell ${CONFIG.FIELD_GET_CURRENT_USAGE_COUNT}: ${typeof rawValue}`);
+	writeLog(LEVEL.ERROR, 'line.gs:parseUsageCount', 'Parse Usage Count', 'FAILED', `Invalid type in cell ${CONFIG.FIELD_GET_CURRENT_USAGE_COUNT}: ${typeof rawValue}`);
 	return null;
 }
 

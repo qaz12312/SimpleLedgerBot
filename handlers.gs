@@ -17,7 +17,7 @@ function handleTextMessage(event, userId) {
 			|| handleQueryCommands(userMsg, sheet, now)
 			|| getHelpText();
 	} catch (error) {
-		writeLog(LEVEL.EMERGENCY, `${CONFIG.PROGRAM_NAME}:handleTextMessage`, 'Process User Message', 'FAILED', error);
+		writeLog(LEVEL.EMERGENCY, 'handlers.gs:handleTextMessage', 'Process User Message', 'FAILED', error);
 	} finally {
 		// The user always gets an answer: the result, or the failure message set above
 		replyText(userId, reply);

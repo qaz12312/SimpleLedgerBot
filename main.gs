@@ -7,7 +7,7 @@ function doPost(e) {
 	try {
 		// Validate request structure
 		if (!e || !e.postData || !e.postData.contents) {
-			writeLog(LEVEL.ERROR, `${CONFIG.PROGRAM_NAME}:doPost`, 'Validate Request', 'FAILED', 'Missing postData or contents');
+			writeLog(LEVEL.ERROR, 'main.gs:doPost', 'Validate Request', 'FAILED', 'Missing postData or contents');
 			return ContentService.createTextOutput('Invalid Request');
 		}
 
@@ -16,7 +16,7 @@ function doPost(e) {
 		// // Verify LINE signature
 		// const signature = e.headers['x-line-signature'];
 		// if (!verifySignature(e.postData.contents, signature)) {
-		// 	writeLog(LEVEL.WARN, `${CONFIG.PROGRAM_NAME}:doPost`, 'Verify Signature', 'Signature verification failed');
+		// 	writeLog(LEVEL.WARN, 'main.gs:doPost', 'Verify Signature', 'Signature verification failed');
 		// 	return ContentService.createTextOutput('Invalid Signature');
 		// }
 
@@ -37,7 +37,7 @@ function doPost(e) {
 			withScriptLock(scheduleProcessCachedEvents, CONFIG.DO_POST_LOCK_TIMEOUT_MS);
 			scheduled = true;
 		} catch (lockError) {
-			writeLog(LEVEL.WARN, `${CONFIG.PROGRAM_NAME}:doPost`, 'Schedule Without Lock', 'FAILED', lockError);
+			writeLog(LEVEL.WARN, 'main.gs:doPost', 'Schedule Without Lock', 'FAILED', lockError);
 		} finally {
 			// An extra trigger is harmless (events are claimed atomically), a missing one would leave the event unprocessed
 			if (!scheduled) scheduleProcessCachedEvents();
@@ -45,7 +45,7 @@ function doPost(e) {
 
 		return ContentService.createTextOutput('OK');
 	} catch (error) {
-		writeLog(LEVEL.EMERGENCY, `${CONFIG.PROGRAM_NAME}:doPost`, 'Respond', 'FAILED', error);
+		writeLog(LEVEL.EMERGENCY, 'main.gs:doPost', 'Respond', 'FAILED', error);
 		return ContentService.createTextOutput('Error');
 	} finally {
 		// Nothing to release: the response is returned by the try/catch above
@@ -302,19 +302,19 @@ function processCachedEvents() {
 				const body = JSON.parse(event.contents);
 				handleEventsAsync(body);
 			} catch (error) {
-				writeLog(LEVEL.ERROR, `${CONFIG.PROGRAM_NAME}:processCachedEvents`, `Process Event ${key}`, 'FAILED', error);
+				writeLog(LEVEL.ERROR, 'main.gs:processCachedEvents', `Process Event ${key}`, 'FAILED', error);
 			} finally {
 				// Removed only after processing; if the execution dies before this line the event is retried
 				scriptProperties.deleteProperty(key);
 			}
 		}
 	} catch (error) {
-		writeLog(LEVEL.ERROR, `${CONFIG.PROGRAM_NAME}:processCachedEvents`, 'Process Events', 'FAILED', error);
+		writeLog(LEVEL.ERROR, 'main.gs:processCachedEvents', 'Process Events', 'FAILED', error);
 	} finally {
 		try {
 			rescheduleAfterProcessing();
 		} catch (error) {
-			writeLog(LEVEL.ERROR, `${CONFIG.PROGRAM_NAME}:processCachedEvents`, 'Reschedule Trigger', 'FAILED', error);
+			writeLog(LEVEL.ERROR, 'main.gs:processCachedEvents', 'Reschedule Trigger', 'FAILED', error);
 		} finally {
 			// Nothing to release: this is the last step of the execution
 		}
@@ -328,7 +328,7 @@ function handleEventsAsync(body) {
 	try {
 		const events = body.events;
 		if (!Array.isArray(events)) {
-			writeLog(LEVEL.ERROR, `${CONFIG.PROGRAM_NAME}:handleEventsAsync`, 'Validate Events', 'FAILED', {
+			writeLog(LEVEL.ERROR, 'main.gs:handleEventsAsync', 'Validate Events', 'FAILED', {
 				message: 'Events is not an array',
 				events: events || 'undefined'
 			});
@@ -355,7 +355,7 @@ function handleEventsAsync(body) {
 			}
 		}
 	} catch (error) {
-		writeLog(LEVEL.EMERGENCY, `${CONFIG.PROGRAM_NAME}:handleEventsAsync`, 'Handle Events', 'FAILED', error);
+		writeLog(LEVEL.EMERGENCY, 'main.gs:handleEventsAsync', 'Handle Events', 'FAILED', error);
 	} finally {
 		// Nothing to release: sheets are cached per execution and locks are released by their own callers
 	}

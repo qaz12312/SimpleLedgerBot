@@ -24,7 +24,7 @@ function getSheet(sheetName) {
 	try {
 		sheet = getSpreadsheet().getSheetByName(sheetName);
 	} catch (error) {
-		writeLog(LEVEL.EMERGENCY, `${CONFIG.PROGRAM_NAME}:getSheet`, 'Open Sheet', 'FAILED', `Failed to open sheet: ${sheetName}`);
+		writeLog(LEVEL.EMERGENCY, 'utils.gs:getSheet', 'Open Sheet', 'FAILED', `Failed to open sheet: ${sheetName}`);
 	} finally {
 		if (sheet) sheetCache[sheetName] = sheet; // a missing sheet (null) is looked up again next time
 	}
