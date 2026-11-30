@@ -20,14 +20,15 @@ function getSpreadsheet() {
 function getSheet(sheetName) {
 	if (sheetCache[sheetName]) return sheetCache[sheetName];
 
+	let sheet = null;
 	try {
-		const sheet = getSpreadsheet().getSheetByName(sheetName);
-		if (sheet) sheetCache[sheetName] = sheet; // a missing sheet (null) is looked up again next time
-		return sheet;
+		sheet = getSpreadsheet().getSheetByName(sheetName);
 	} catch (error) {
 		writeLog(LEVEL.EMERGENCY, `${CONFIG.PROGRAM_NAME}:getSheet`, 'Open Sheet', 'FAILED', `Failed to open sheet: ${sheetName}`);
-		return null;
+	} finally {
+		if (sheet) sheetCache[sheetName] = sheet; // a missing sheet (null) is looked up again next time
 	}
+	return sheet;
 }
 
 /**

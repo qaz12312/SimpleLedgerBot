@@ -27,6 +27,8 @@ function replyText(userId, message) {
 		recordSendTimes(`Reply Text Message:${message}`);
 	} catch (error) {
 		writeLog(LEVEL.EMERGENCY, `${CONFIG.PROGRAM_NAME}:replyText`, 'Send LINE Message', 'FAILED', error);
+	} finally {
+		// Nothing to release: the HTTP request is complete once fetch returns
 	}
 }
 
@@ -67,20 +69,22 @@ function recordSendTimes(purpose) {
  * @return {string} Message usage summary
  */
 function getSendUsage() {
+	const unavailable = 'X, Unable to retrieve information usage records.';
+	let usage = unavailable;
 	try {
 		const sheet = getSheet(CONFIG.USAGE_SHEET_NAME);
-		if (!sheet) {
-			return 'X, Unable to retrieve information usage records.';
+		if (sheet) {
+			const currentMonthCount = parseUsageCount(sheet.getRange(CONFIG.FIELD_GET_CURRENT_USAGE_COUNT).getValue())
+				?? getCurrentMonthMessageCount(sheet);
+			const currentCount = currentMonthCount + 1; // +1 for current message
+			usage = `📤 This month has sent ${currentCount} / ${CONFIG.MONTHLY_MESSAGE_LIMIT} messages`;
 		}
-
-		const currentMonthCount = parseUsageCount(sheet.getRange(CONFIG.FIELD_GET_CURRENT_USAGE_COUNT).getValue())
-			?? getCurrentMonthMessageCount(sheet);
-		const currentCount = currentMonthCount + 1; // +1 for current message
-		return `📤 This month has sent ${currentCount} / ${CONFIG.MONTHLY_MESSAGE_LIMIT} messages`;
 	} catch (error) {
 		writeLog(LEVEL.EMERGENCY, `${CONFIG.PROGRAM_NAME}:getSendUsage`, 'Calculate Usage', 'FAILED', error);
-		return 'X, Unable to retrieve information usage records.';
+	} finally {
+		// Nothing to release: usage keeps the unavailable text unless it was calculated
 	}
+	return usage;
 }
 
 /**

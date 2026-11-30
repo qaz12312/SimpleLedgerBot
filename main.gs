@@ -24,19 +24,24 @@ function doPost(e) {
 		// The write needs no lock: every event has its own unique key, so the event is stored even if the lock below times out.
 		const eventKey = `${CONFIG.EVENT_KEY_PREFIX}${Utilities.getUuid()}`;
 		PropertiesService.getScriptProperties().setProperty(eventKey, JSON.stringify({ contents: e.postData.contents }));
+		let scheduled = false;
 		try {
 			// Lock so that the trigger check-then-create cannot interleave with another request
 			withScriptLock(scheduleProcessCachedEvents);
+			scheduled = true;
 		} catch (lockError) {
-			// An extra trigger is harmless (events are claimed atomically), a missing one would leave the event unprocessed
 			writeLog(LEVEL.WARN, `${CONFIG.PROGRAM_NAME}:doPost`, 'Schedule Without Lock', 'FAILED', lockError);
-			scheduleProcessCachedEvents();
+		} finally {
+			// An extra trigger is harmless (events are claimed atomically), a missing one would leave the event unprocessed
+			if (!scheduled) scheduleProcessCachedEvents();
 		}
 
 		return ContentService.createTextOutput('OK');
 	} catch (error) {
 		writeLog(LEVEL.EMERGENCY, `${CONFIG.PROGRAM_NAME}:doPost`, 'Respond', 'FAILED', error);
 		return ContentService.createTextOutput('Error');
+	} finally {
+		// Nothing to release: the response is returned by the try/catch above
 	}
 }
 
@@ -118,15 +123,15 @@ function claimCachedEvents() {
 
 		for (const key of getCachedEventKeys(allProperties)) {
 			const raw = allProperties[key];
-			let event;
+			let event = null;
 			try {
 				event = parseCachedEvent(raw);
 			} catch (error) {
-				// Unreadable data can never be processed; hand it over so it is logged and removed
-				claimed.push({ key, raw });
-				continue;
+				// Unreadable data can never be processed; the finally block hands it over so it is logged and removed
+			} finally {
+				if (!event) claimed.push({ key, raw });
 			}
-			if (isClaimActive(event, now)) continue;
+			if (!event || isClaimActive(event, now)) continue;
 
 			scriptProperties.setProperty(key, JSON.stringify({ ...event, claimedAt: now }));
 			claimed.push({ key, raw });
@@ -155,8 +160,9 @@ function rescheduleAfterProcessing() {
 				active = isClaimActive(parseCachedEvent(allProperties[key]), now);
 			} catch (error) {
 				// Unreadable data is claimable so that it gets logged and removed
+			} finally {
+				if (active) inProgress++; else claimable++;
 			}
-			if (active) inProgress++; else claimable++;
 		}
 
 		if (claimable > 0) scheduleProcessCachedEvents();
@@ -186,9 +192,10 @@ function processCachedEvents() {
 				handleEventsAsync(body);
 			} catch (error) {
 				writeLog(LEVEL.ERROR, `${CONFIG.PROGRAM_NAME}:processCachedEvents`, `Process Event ${key}`, 'FAILED', error);
+			} finally {
+				// Removed only after processing; if the execution dies before this line the event is retried
+				scriptProperties.deleteProperty(key);
 			}
-			// Removed only after processing; if the execution dies before this line the event is retried
-			scriptProperties.deleteProperty(key);
 		}
 	} catch (error) {
 		writeLog(LEVEL.ERROR, `${CONFIG.PROGRAM_NAME}:processCachedEvents`, 'Process Events', 'FAILED', error);
@@ -197,6 +204,8 @@ function processCachedEvents() {
 			rescheduleAfterProcessing();
 		} catch (error) {
 			writeLog(LEVEL.ERROR, `${CONFIG.PROGRAM_NAME}:processCachedEvents`, 'Reschedule Trigger', 'FAILED', error);
+		} finally {
+			// Nothing to release: this is the last step of the execution
 		}
 	}
 }
@@ -236,6 +245,8 @@ function handleEventsAsync(body) {
 		}
 	} catch (error) {
 		writeLog(LEVEL.EMERGENCY, `${CONFIG.PROGRAM_NAME}:handleEventsAsync`, 'Handle Events', 'FAILED', error);
+	} finally {
+		// Nothing to release: sheets are cached per execution and locks are released by their own callers
 	}
 }
 

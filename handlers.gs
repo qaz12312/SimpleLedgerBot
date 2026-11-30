@@ -10,15 +10,17 @@ function handleTextMessage(event, userId) {
 		return;
 	}
 
+	let reply = 'X, cannot process your request at the moment. Please try again later.';
 	try {
 		const now = new Date();
-		const reply = handleRecordCommand(userMsg, sheet, now, event.message.id)
+		reply = handleRecordCommand(userMsg, sheet, now, event.message.id)
 			|| handleQueryCommands(userMsg, sheet, now)
 			|| getHelpText();
-		replyText(userId, reply);
 	} catch (error) {
 		writeLog(LEVEL.EMERGENCY, `${CONFIG.PROGRAM_NAME}:handleTextMessage`, 'Process User Message', 'FAILED', error);
-		replyText(userId, 'X, cannot process your request at the moment. Please try again later.');
+	} finally {
+		// The user always gets an answer: the result, or the failure message set above
+		replyText(userId, reply);
 	}
 }
 
