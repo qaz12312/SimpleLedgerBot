@@ -55,6 +55,15 @@ function toDateParts(date) {
 /**
  * @param {number} year
  * @param {number} month - 1-12
+ * @return {{year: number, month: number}} the month before the given one (January goes to December of the previous year)
+ */
+function getPreviousMonth(year, month) {
+	return month === 1 ? { year: year - 1, month: 12 } : { year, month: month - 1 };
+}
+
+/**
+ * @param {number} year
+ * @param {number} month - 1-12
  * @return {number}
  */
 function getDaysInMonth(year, month) {

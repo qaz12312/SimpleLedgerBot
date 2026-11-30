@@ -241,8 +241,7 @@ function buildTrendComparison(records, nowParts) {
 	const monthTotal = (y, m) => sumAmount(records.filter(r => r.year === y && r.month === m));
 
 	const current = monthTotal(year, month);
-	const prevYear = month === 1 ? year - 1 : year;
-	const prevMonth = month === 1 ? 12 : month - 1;
+	const { year: prevYear, month: prevMonth } = getPreviousMonth(year, month);
 	const previous = monthTotal(prevYear, prevMonth);
 	const lastYearSame = monthTotal(year - 1, month);
 	const yearToDate = sumAmount(records.filter(r => r.year === year));
