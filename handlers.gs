@@ -121,6 +121,10 @@ function handleQueryCommands(userMsg, sheet, now) {
 	if (!userMsg.startsWith(':')) return null;
 
 	const query = parseDateQuery(userMsg);
+	// 長得像日期但無效（如 `:2025/02/30`）的輸入不當作分類，維持顯示操作說明；先判斷，避免無效輸入也讀取全表
+	const categoryName = query ? '' : userMsg.slice(1).trim();
+	if (!query && (!categoryName || /^[\d/-]+$/.test(categoryName))) return null;
+
 	const records = loadRecords(sheet);
 	if (query) {
 		const nowParts = toDateParts(now);
@@ -129,9 +133,6 @@ function handleQueryCommands(userMsg, sheet, now) {
 		return buildYearlyReport(records, query.year, nowParts);
 	}
 
-	// 長得像日期但無效（如 `:2025/02/30`）的輸入不當作分類，維持顯示操作說明
-	const categoryName = userMsg.slice(1).trim();
-	if (!categoryName || /^[\d/-]+$/.test(categoryName)) return null;
 	return buildCategoryReport(records, categoryName) || buildCategoryNotFoundReply(records, categoryName);
 }
 
