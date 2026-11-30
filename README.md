@@ -3,6 +3,7 @@
 ## 更版紀錄
 
 - 20261130
+    - fix(security): `doPost` 沒有簽章驗證，未授權請求的 `userId`、`event.type` 會原樣寫入 `Illegal` 工作表，`=` 開頭的內容會被當成公式執行（可用 `IMPORTDATA` 等函式外送同試算表的記帳資料）。改為：`userId` 須是白名單使用者或符合 `CONFIG.USER_ID_PATTERN`、`event.type` 須符合 `CONFIG.EVENT_TYPE_PATTERN`，不符的事件在 `buildEventsToCache` 丟棄；`handleEventsAsync` 讀取時再檢查一次（涵蓋舊版已暫存的事件）；寫入 `Illegal` 前以 `escapeFormula` 加上 `'` 前綴
     - refactor: 拆分為 `config.gs`、`main.gs`、`handlers.gs`、`stats.gs`、`line.gs`、`utils.gs`
     - fix: `doPost` 不再讀取 `e.headers`（Apps Script 的事件物件沒有 `headers`，讀取會丟例外導致所有 webhook 失敗）；`verifySignature` 保留但標註未使用
     - fix: 日誌改寫入試算表 `Log` 工作表（每筆一列，append 不再讀寫整個檔案；不存在時自動建立）、時區改用 `CONFIG.TIMEZONE`、移除未使用的 `LOG_FILE_ID`；`writeLog` 寫入失敗只輸出 console，不再丟出例外中斷呼叫端

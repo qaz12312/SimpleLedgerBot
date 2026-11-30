@@ -113,6 +113,17 @@ function formatYearMonthDay(year, month, day) {
 }
 
 /**
+ * Make a value safe for appendRow / setValue: a text starting with = + - @ (or a tab / carriage return) would be
+ * evaluated as a formula, so it gets a leading apostrophe (Sheets stores the rest as text and hides the apostrophe).
+ * @param {*} value
+ * @return {string}
+ */
+function escapeFormula(value) {
+	const text = String(value ?? '');
+	return /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+}
+
+/**
  * @param {string} functionName
  * @param {Array<Trigger>} [triggers] - current project triggers; pass them when already fetched to save a ScriptApp call
  */

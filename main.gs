@@ -65,14 +65,14 @@ function buildEventsToCache(body) {
 
 	for (const event of events) {
 		const userId = event && event.source && event.source.userId;
-		if (!userId) continue;
+		if (!isAcceptableUserId(userId) || !isValidEventType(event.type)) continue;
 
 		const isAllowed = CONFIG.ALLOWED_USERS.has(userId);
 		if (!isAllowed && ++unauthorizedCount > CONFIG.MAX_UNAUTHORIZED_EVENTS_PER_REQUEST) continue;
 
 		const item = { type: event.type, source: { userId } };
 		if (event.type === 'message' && event.message) {
-			item.message = { type: event.message.type, id: event.message.id };
+			item.message = { type: isValidEventType(event.message.type) ? event.message.type : 'unknown', id: event.message.id };
 			if (event.message.type === 'text') {
 				const text = String(event.message.text ?? '');
 				item.message.text = isAllowed ? text : text.substring(0, CONFIG.UNAUTHORIZED_TEXT_MAX_LENGTH);
@@ -81,6 +81,25 @@ function buildEventsToCache(body) {
 		reduced.push(item);
 	}
 	return reduced;
+}
+
+/**
+ * Without signature verification the userId is attacker-controlled and ends up in a spreadsheet cell (Illegal sheet),
+ * where a value starting with "=" would be evaluated as a formula. Only allowed users or well-formed LINE IDs pass.
+ * @param {*} userId
+ * @return {boolean}
+ */
+function isAcceptableUserId(userId) {
+	if (typeof userId !== 'string') return false;
+	return CONFIG.ALLOWED_USERS.has(userId) || CONFIG.USER_ID_PATTERN.test(userId);
+}
+
+/**
+ * @param {*} type - event.type or message.type of a webhook event
+ * @return {boolean}
+ */
+function isValidEventType(type) {
+	return typeof type === 'string' && CONFIG.EVENT_TYPE_PATTERN.test(type);
 }
 
 /**
@@ -315,7 +334,8 @@ function handleEventsAsync(body) {
 			return;
 		}
 
-		const validEvents = events.filter(event => event?.source?.userId);
+		// Checked again here: events cached by an older version were stored without validation
+		const validEvents = events.filter(event => isAcceptableUserId(event?.source?.userId));
 
 		for (const event of validEvents) {
 			const userId = event.source.userId;
@@ -325,7 +345,7 @@ function handleEventsAsync(body) {
 				const illegalAccessSheet = getSheet(CONFIG.ILLEGAL_SHEET_NAME);
 				if (!illegalAccessSheet) { continue; }
 				const userAction = getUserActionDescription(event);
-				illegalAccessSheet.appendRow([formatTimestamp(new Date()), userId, userAction]);
+				illegalAccessSheet.appendRow([formatTimestamp(new Date()), escapeFormula(userId), escapeFormula(userAction)]);
 				continue;
 			}
 
