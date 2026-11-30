@@ -16,7 +16,9 @@ function replyText(userId, message) {
 			payload: JSON.stringify({
 				to: userId,
 				messages: [{ type: 'text', text: fullMessage }]
-			})
+			}),
+			// Without this, a 4xx/5xx response throws and LINE's error body (reason of the failure) is lost
+			muteHttpExceptions: true
 		});
 		if (response.getResponseCode() !== 200) {
 			writeLog(LEVEL.ERROR, `${CONFIG.PROGRAM_NAME}:replyText`, 'Send LINE Message', 'FAILED', { statusCode: response.getResponseCode(), content: response.getContentText() });
