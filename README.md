@@ -4,6 +4,7 @@
 
 - 20261130
     - refactor: 拆分為 `config.gs`、`main.gs`、`handlers.gs`、`stats.gs`、`line.gs`、`utils.gs`
+    - fix: `doPost` 不再讀取 `e.headers`（Apps Script 的事件物件沒有 `headers`，讀取會丟例外導致所有 webhook 失敗）；`verifySignature` 保留但標註未使用
     - fix: `handleEventsAsync` 未定義變數 `userSend`、`replyText` 未定義變數 `result`；非白名單使用者不再中斷後續事件處理
     - feat: 統計查詢改為 `:` 開頭 + 日期（`:2025`、`:2025/06`、`:2025-06`、`:202506`、`:2025/06/29`、`:2025-06-29`、`:20250629`），移除舊指令 `:0`、`:-1`、`:-7`、`:{月}`
     - feat: 月度報表（顯示:總支出、記帳次數、日均消費、最高/最低單筆、分類統計、每週支出、趨勢分析）

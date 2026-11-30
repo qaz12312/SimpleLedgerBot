@@ -11,12 +11,14 @@ function doPost(e) {
 			return ContentService.createTextOutput('Invalid Request');
 		}
 
-		// Verify LINE signature
-		const signature = e.headers['x-line-signature'];
-		if (!verifySignature(e.postData.contents, signature)) {
-			writeLog(LEVEL.WARN, `${CONFIG.PROGRAM_NAME}:doPost`, 'Verify Signature', 'Signature verification failed');
-			return ContentService.createTextOutput('Invalid Signature');
-		}
+		// Signature verification is skipped: Apps Script does not expose request headers (see verifySignature).
+		// Requests from users outside CONFIG.ALLOWED_USERS are only logged in handleEventsAsync.
+		// // Verify LINE signature
+		// const signature = e.headers['x-line-signature'];
+		// if (!verifySignature(e.postData.contents, signature)) {
+		// 	writeLog(LEVEL.WARN, `${CONFIG.PROGRAM_NAME}:doPost`, 'Verify Signature', 'Signature verification failed');
+		// 	return ContentService.createTextOutput('Invalid Signature');
+		// }
 
 		// Save the event data to PropertiesService for later processing
 		const eventKey = `${CONFIG.EVENT_KEY_PREFIX}${Utilities.getUuid()}`;
@@ -123,6 +125,8 @@ function handleEventsAsync(body) {
 }
 
 /**
+ * UNUSED: kept for reference only.
+ * The doPost event object of Apps Script has no `headers` field, so `x-line-signature` cannot be read and the signature cannot be verified.
  * @param {string} body - raw request body
  * @param {string} signature - x-line-signature header
  * @return {boolean}
