@@ -142,7 +142,7 @@ function buildMonthlyReport(records, year, month, nowParts) {
 		`Lowest: ${formatSingleRecord(min)}`,
 		`Category Summary:\n${formatCategoryLines(categories, total)}`,
 		`Weekly Totals:\n${formatWeeklyLines(weekTotals, elapsedDays)}`,
-		`Trend: ${describeWeeklyTrend(weekTotals)}`
+		`Trend: ${describeWeeklyTrend(weekTotals, elapsedDays)}`
 	].join('\n');
 }
 
@@ -175,25 +175,41 @@ function formatWeeklyLines(weekTotals, elapsedDays) {
 }
 
 /**
- * Compare the average weekly expense of the first half of the weeks with the second half.
- * With an odd number of weeks the middle week is left out.
+ * Compare the daily average expense of the first half of the weeks with the second half.
+ * Daily averages (total / days covered) keep a short week, e.g. day 29-31 or the unfinished current week,
+ * from being compared as if it were a full week. With an odd number of weeks the middle week is left out.
  * @param {number[]} weekTotals
+ * @param {number} elapsedDays
  * @return {string}
  */
-function describeWeeklyTrend(weekTotals) {
+function describeWeeklyTrend(weekTotals, elapsedDays) {
 	const half = Math.floor(weekTotals.length / 2);
 	if (half < 1) return 'Not enough data (need at least 2 weeks)';
 
-	const average = values => values.reduce((sum, v) => sum + v, 0) / values.length;
-	const firstAvg = average(weekTotals.slice(0, half));
-	const secondAvg = average(weekTotals.slice(weekTotals.length - half));
-	const summary = `first half avg ${formatMoney(firstAvg)} → second half avg ${formatMoney(secondAvg)}`;
+	const dailyAverage = weekIndexes => {
+		const total = weekIndexes.reduce((sum, i) => sum + weekTotals[i], 0);
+		const days = weekIndexes.reduce((sum, i) => sum + getWeekDayCount(i, elapsedDays), 0);
+		return total / days;
+	};
+	const indexes = Array.from(weekTotals.keys());
+	const firstAvg = dailyAverage(indexes.slice(0, half));
+	const secondAvg = dailyAverage(indexes.slice(weekTotals.length - half));
+	const summary = `first half daily avg ${formatMoney(firstAvg)} → second half daily avg ${formatMoney(secondAvg)}`;
 
 	if (firstAvg === 0 && secondAvg === 0) return `Flat (${summary})`;
 	const ratio = firstAvg === 0 ? Infinity : (secondAvg - firstAvg) / firstAvg;
 	if (ratio > CONFIG.TREND_FLAT_THRESHOLD) return `Rising 📈 (${summary})`;
 	if (ratio < -CONFIG.TREND_FLAT_THRESHOLD) return `Falling 📉 (${summary})`;
 	return `Flat ➡️ (${summary})`;
+}
+
+/**
+ * @param {number} weekIndex - 0-based
+ * @param {number} elapsedDays
+ * @return {number} days of that week block that are part of the report (7, or fewer for the last block)
+ */
+function getWeekDayCount(weekIndex, elapsedDays) {
+	return Math.min(CONFIG.DAYS_PER_WEEK, elapsedDays - weekIndex * CONFIG.DAYS_PER_WEEK);
 }
 
 /**
