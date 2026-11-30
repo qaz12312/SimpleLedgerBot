@@ -179,7 +179,6 @@ function processCachedEvents() {
 
 		if (cachedEvents.length === 0) {
 			// Normal when another execution already took the events
-			writeLog(LEVEL.INFO, `${CONFIG.PROGRAM_NAME}:processCachedEvents`, 'Get Data From Properties', 'SUCCESS', 'No claimable cached events found in script properties');
 			return;
 		}
 
@@ -235,7 +234,6 @@ function handleEventsAsync(body) {
 				if (!illegalAccessSheet) { continue; }
 				const userAction = getUserActionDescription(event);
 				illegalAccessSheet.appendRow([formatTimestamp(new Date()), userId, userAction]);
-				writeLog(LEVEL.INFO, `${CONFIG.PROGRAM_NAME}:handleEventsAsync`, 'Log Illegal Access', 'SUCCESS', { userId: userId, requestType: userAction });
 				continue;
 			}
 

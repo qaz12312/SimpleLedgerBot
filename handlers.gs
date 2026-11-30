@@ -52,7 +52,6 @@ function handleRecordCommand(userMsg, sheet, now, messageId) {
 
 		const savedTimestamp = existingRow ? sheet.getRange(row, 1).getValue() : '';
 		if (savedTimestamp !== '') {
-			writeLog(LEVEL.INFO, `${CONFIG.PROGRAM_NAME}:handleRecordCommand`, 'Skip Duplicate Record', 'SUCCESS', { messageId: messageId });
 			return savedTimestamp instanceof Date ? formatTimestamp(savedTimestamp) : String(savedTimestamp);
 		}
 
