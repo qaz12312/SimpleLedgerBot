@@ -105,7 +105,7 @@ function findRecordRow(sheet, storedMessageId) {
 function handleQueryCommands(userMsg, sheet, now) {
 	if (!userMsg) return null;
 
-	if (userMsg === CONFIG.TREND_COMMAND) {
+	if (userMsg.toLowerCase() === CONFIG.TREND_COMMAND) {
 		return buildTrendComparison(loadRecords(sheet), toDateParts(now));
 	}
 
