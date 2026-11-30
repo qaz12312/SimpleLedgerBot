@@ -8,6 +8,8 @@ const CONFIG = {
 	SHEET_ID: 'YOUR_SHEET_ID_HERE',
 	// 儲存記帳資料的工作表名稱
 	RECORD_SHEET_NAME: 'Accounting',
+	// 儲存每月統計的工作表名稱（不存在時自動建立）
+	SUMMARY_SHEET_NAME: 'SummaryM',
 	// 儲存訊息用量紀錄的工作表名稱
 	USAGE_SHEET_NAME: 'Usage',
 	// 儲存日誌的工作表名稱（不存在時自動建立）
