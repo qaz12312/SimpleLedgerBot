@@ -1,16 +1,17 @@
 /**
- * @param {Object} event
+ * 處理使用者的文字訊息並回覆結果
+ * @param {Object} event - LINE 事件
  * @param {string} userId
  */
 function handleTextMessage(event, userId) {
 	const userMsg = normalizeText(event.message.text);
 	const sheet = getSheet(CONFIG.RECORD_SHEET_NAME);
 	if (!sheet) {
-		replyText(userId, 'X, cannot access accounting sheet');
+		replyText(userId, '❌無法存取資料紀錄');
 		return;
 	}
 
-	let reply = 'X, cannot process your request at the moment. Please try again later.';
+	let reply = '❌目前無法處理您的請求，請稍後再重新嘗試';
 	try {
 		const now = new Date();
 		reply = handleRecordCommand(userMsg, sheet, now, event.message.id)
@@ -19,31 +20,30 @@ function handleTextMessage(event, userId) {
 	} catch (error) {
 		writeLog(LEVEL.EMERGENCY, 'handlers.gs:handleTextMessage', 'Process User Message', 'FAILED', error);
 	} finally {
-		// The user always gets an answer: the result, or the failure message set above
 		replyText(userId, reply);
 	}
 }
 
 /**
- * Save the record once per LINE message. The message ID is written to the sheet before the record itself,
- * so when the event is processed again (retry after a crash, LINE redelivery) the row of that message is reused:
- * a complete row is left as is, a row that only holds the ID is completed. No duplicate and no missing record.
- * @param {string} userMsg - User input message
- * @param {Sheet} sheet - Spreadsheet sheet for accounting
- * @param {Date} now - Current date and time
- * @param {string} [messageId] - LINE message ID
- * @return {string|null} Response message or null if the message is not a record
+ * 每則 LINE 訊息只記一筆帳。先把訊息 ID 寫入工作表，再寫入記帳內容；
+ * 事件被重新處理時（當機後重試、LINE 重送）會沿用該訊息已有的列：
+ * 資料完整的列不動，只有 ID 的列則補寫資料。因此不會重複記帳，也不會漏記。
+ * @param {string} userMsg - 使用者輸入（已正規化）
+ * @param {Sheet} sheet - 記帳工作表
+ * @param {Date} now - 目前時間
+ * @param {string} [messageId] - LINE 訊息 ID
+ * @return {string|null} 回覆訊息；訊息不是記帳格式時為 null
  */
 function handleRecordCommand(userMsg, sheet, now, messageId) {
 	const parsed = parseRecord(userMsg);
 	if (!parsed) return null;
-	// 極長的數字（如 400 位數）會被解析成 Infinity，不能寫入
-	if (!Number.isFinite(parsed.amount)) return 'X, accounting failed: amount is too large.';
+	// 極數字（如 400 位數）會被解析成 Infinity，不能寫入
+	if (!Number.isFinite(parsed.amount)) return '❌記帳失敗：金額過大';
 	// 金額為 0（如 "0 test"、"0.00 test"）若被記錄，會成為最低單筆支出
-	if (!(parsed.amount > 0)) return 'X, accounting failed: amount must be greater than 0.';
+	if (!(parsed.amount > 0)) return '❌記帳失敗：金額必須大於 0';
 
 	const storedMessageId = messageId ? `${CONFIG.MESSAGE_ID_PREFIX}${messageId}` : '';
-	// The lookup and the writes must not interleave with another execution handling the same message
+	// 查找與寫入不能和另一個處理同一則訊息的執行交錯
 	const timestamp = withScriptLock(() => {
 		const existingRow = storedMessageId ? findRecordRow(sheet, storedMessageId) : null;
 		const row = existingRow || sheet.getLastRow() + 1;
@@ -59,21 +59,20 @@ function handleRecordCommand(userMsg, sheet, now, messageId) {
 
 		const newTimestamp = formatTimestamp(now);
 		writeRecordRow(sheet, row, [newTimestamp, parsed.amount, parsed.desc, parsed.category]);
-		SpreadsheetApp.flush(); // make the row visible before the lock is released
+		SpreadsheetApp.flush(); // 釋放鎖之前先讓寫入生效，其他執行才讀得到
 		return newTimestamp;
 	});
 
-	const categoryText = parsed.category ? ` Category: ${parsed.category}` : '';
-	return `V, accounting successful!\n💰 Amount: ${formatMoney(parsed.amount)}\n📝 Description: ${parsed.desc}${categoryText}\n⏰ Time: ${timestamp}`;
+	const categoryText = parsed.category ? ` 分類：${parsed.category}` : '';
+	return `✅ 記帳成功！\n💰 金額：${formatMoney(parsed.amount)}\n📝 說明：${parsed.desc}${categoryText}\n⏰ 時間：${timestamp}`;
 }
 
 /**
- * Write [timestamp, amount, description, category] into columns A-D of a row; other columns are left untouched.
- * Description and category are written as plain text, otherwise Sheets would convert "2025" to a number,
- * drop leading zeros ("007") or evaluate a text starting with "=" as a formula.
- * @param {Sheet} sheet - Spreadsheet sheet for accounting
- * @param {number} row
- * @param {Array} values
+ * 將 [時間, 金額, 說明, 分類] 寫入某一列的 A–D 欄，其他欄位不動。
+ * 說明與分類以純文字寫入，否則試算表會把 "2025" 轉成數字、去掉 "007" 的前導 0，或把 "=" 開頭的文字當成公式執行。
+ * @param {Sheet} sheet - 記帳工作表
+ * @param {number} row - 列號
+ * @param {Array} values - 依序對應 A–D 欄的值
  */
 function writeRecordRow(sheet, row, values) {
 	const range = sheet.getRange(row, 1, 1, values.length);
@@ -82,10 +81,10 @@ function writeRecordRow(sheet, row, values) {
 }
 
 /**
- * Only the last CONFIG.DUPLICATE_CHECK_ROWS rows are searched (see the config comment), so the cost does not grow with the sheet.
- * @param {Sheet} sheet - Spreadsheet sheet for accounting
- * @param {string} storedMessageId - message ID as stored in the sheet (with prefix)
- * @return {number|null} Row number holding that message ID, or null if there is none
+ * 只搜尋最後 CONFIG.DUPLICATE_CHECK_ROWS 列，讓成本不隨工作表變大而增加
+ * @param {Sheet} sheet - 記帳工作表
+ * @param {string} storedMessageId - 儲存在工作表中的訊息 ID（含前綴）
+ * @return {number|null} 該訊息 ID 所在的列號；找不到為 null
  */
 function findRecordRow(sheet, storedMessageId) {
 	const lastRow = sheet.getLastRow();
@@ -98,14 +97,14 @@ function findRecordRow(sheet, storedMessageId) {
 }
 
 /**
- * Supported queries:
- *  - `:{year}`, `:{year}{sep}{month}`, `:{year}{sep}{month}{sep}{day}` (sep is `/`, `-` or none)
- *  - `:trend` (current month compared with previous periods)
- *  - `{category}` (all-time total of a category)
- * @param {string} userMsg - User input message
- * @param {Sheet} sheet - Spreadsheet sheet for accounting
- * @param {Date} now - Current date and time
- * @return {string|null} Response message or null if no query command matched
+ * 支援的查詢：
+ *  - `:{年}`、`:{年}{分隔}{月}`、`:{年}{分隔}{月}{分隔}{日}`（分隔為 `/`、`-` 或不加）
+ *  - `:trend`（本月與先前期間比較，不分大小寫）
+ *  - `{分類}`（該分類的歷年總額）
+ * @param {string} userMsg - 使用者輸入（已正規化）
+ * @param {Sheet} sheet - 記帳工作表
+ * @param {Date} now - 目前時間
+ * @return {string|null} 回覆訊息；沒有符合的查詢時為 null
  */
 function handleQueryCommands(userMsg, sheet, now) {
 	if (!userMsg) return null;
@@ -129,9 +128,9 @@ function handleQueryCommands(userMsg, sheet, now) {
 }
 
 /**
- * Parse `:2025`, `:2025/06`, `:2025-06`, `:202506`, `:2025/06/29`, `:2025-06-29`, `:20250629`
+ * 解析 `:2025`、`:2025/06`、`:2025-06`、`:202506`、`:2025/06/29`、`:2025-06-29`、`:20250629`
  * @param {string} text
- * @return {{year: number, month: (number|undefined), day: (number|undefined)}|null} null if the format or date is invalid
+ * @return {{year: number, month: (number|undefined), day: (number|undefined)}|null} 格式或日期無效時為 null
  */
 function parseDateQuery(text) {
 	const match = text.match(/^:(\d{4})(?:([/-])(\d{1,2})(?:\2(\d{1,2}))?)?$/)
@@ -148,14 +147,14 @@ function parseDateQuery(text) {
 }
 
 /**
- * Parse user input message to extract record details
- * @param {string} text - User input message, already normalized with normalizeText
- * @return {Object|null} {amount, desc, category} or null if parsing fails
+ * 解析記帳訊息
+ * @param {string} text - 使用者輸入，已用 normalizeText 正規化
+ * @return {{amount: number, desc: string, category: string}|null} 解析失敗為 null
  */
 function parseRecord(text) {
 	const patterns = [
-		/^(\d+(?:\.\d+)?)\s+(.+)\s+@(.+)$/, // Money Description @Category
-		/^(\d+(?:\.\d+)?)\s+(.+)$/			// Money Description
+		/^(\d+(?:\.\d+)?)\s+(.+)\s+@(.+)$/, // 金額 說明 @分類
+		/^(\d+(?:\.\d+)?)\s+(.+)$/			// 金額 說明
 	];
 
 	for (const pattern of patterns) {
@@ -172,17 +171,17 @@ function parseRecord(text) {
 }
 
 /**
- * @return {string}
+ * @return {string} 格式錯誤時回覆的操作說明
  */
 function getHelpText() {
-	return `Format Error!
-1️⃣ Accounting Format:
-▪️Amount Description @Category
-▪️Amount Description
-2️⃣ Query Statistics:
-▪️:2025          ← Yearly Report
-▪️:2025/06       ← Monthly Report (also :2025-06, :202506)
-▪️:2025/06/29    ← Daily Details (also :2025-06-29, :20250629)
-▪️:trend         ← This Month vs Same Days of Last Month / Last Year, Year-to-date
-▪️Category       ← All-time Total of a Category`;
+	return `格式錯誤！
+1️⃣ 記帳格式：
+▪️金額 說明 @分類
+▪️金額 說明
+2️⃣ 查詢統計：
+▪️:2025       ← 年報
+▪️:2025/06    ← 月報（也可用 :2025-06、:202506）
+▪️:2025/06/29 ← 日明細（也可用 :2025-06-29、:20250629）
+▪️:trend      ← 本月與上月、去年同月的同期比較，以及今年累計
+▪️分類名稱     ← 該分類的歷年總額`;
 }

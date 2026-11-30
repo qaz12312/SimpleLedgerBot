@@ -48,7 +48,7 @@ function getLogSheet() {
     let createError = null;
     try {
       sheet = spreadsheet.insertSheet(CONFIG.LOG_SHEET_NAME);
-      sheet.appendRow(['Time', 'Level', 'Program', 'Action', 'State', 'Message', 'Stack']);
+      sheet.appendRow(['時間', '等級', '程式', '動作', '狀態', '訊息', '堆疊']);
     } catch (error) {
       createError = error;
     } finally {
@@ -72,13 +72,13 @@ function stringifyLogValue(value) {
     try {
       json = JSON.stringify(value);
     } catch (error) {
-      json = undefined; // e.g. circular structure
+      json = undefined; // 例如循環參照的物件無法轉成 JSON
     } finally {
       text = json === undefined ? String(value) : json;
     }
   }
   if (text.length > CONFIG.LOG_MAX_CELL_LENGTH) {
-    text = text.substring(0, CONFIG.LOG_MAX_CELL_LENGTH) + '...(truncated)';
+    text = text.substring(0, CONFIG.LOG_MAX_CELL_LENGTH) + '...（已截斷）';
   }
   return /^[=+\-@]/.test(text) ? `'${text}` : text;
 }

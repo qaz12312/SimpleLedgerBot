@@ -3,7 +3,7 @@ let spreadsheetCache = null;
 const sheetCache = {};
 
 /**
- * Open the accounting spreadsheet (no logging, so it can also be used by writeLog without recursion)
+ * 開啟記帳試算表（不寫日誌，writeLog 也能呼叫它而不會遞迴）
  * @return {Spreadsheet}
  */
 function getSpreadsheet() {
@@ -14,8 +14,9 @@ function getSpreadsheet() {
 }
 
 /**
+ * 依名稱取得工作表（結果會快取）
  * @param {string} sheetName
- * @return {Sheet|null}
+ * @return {Sheet|null} 開啟失敗或工作表不存在時為 null
  */
 function getSheet(sheetName) {
 	if (sheetCache[sheetName]) return sheetCache[sheetName];
@@ -26,36 +27,37 @@ function getSheet(sheetName) {
 	} catch (error) {
 		writeLog(LEVEL.EMERGENCY, 'utils.gs:getSheet', `Open Sheet: ${sheetName}`, 'FAILED', error);
 	} finally {
-		if (sheet) sheetCache[sheetName] = sheet; // a missing sheet (null) is looked up again next time
+		if (sheet) sheetCache[sheetName] = sheet; // 找不到的工作表（null）不快取，下次會再查一次
 	}
 	return sheet;
 }
 
 /**
- * Normalize text by converting full-width characters to half-width, replacing multiple spaces with a single space and trimming.
- * @param {string} str - Input string
- * @return {string} Normalized string
+ * 正規化文字：全形字元轉半形、連續空白合併為一個空格、去除前後空白
+ * @param {string} str - 輸入字串
+ * @return {string} 正規化後的字串
  */
 function normalizeText(str) {
 	if (!str) return '';
 	return str
-		.replace(/[！-～]/g, s => String.fromCharCode(s.charCodeAt(0) - 65248)) // full-width to half-width
-		.replace(/　/g, ' ') // full-width space to half-width
-		.replace(/\s+/g, ' ') // multiple spaces to single space
+		.replace(/[！-～]/g, s => String.fromCharCode(s.charCodeAt(0) - 65248)) // 全形轉半形
+		.replace(/　/g, ' ') // 全形空格轉半形
+		.replace(/\s+/g, ' ') // 連續空白合併為一個空格
 		.trim();
 }
 
 /**
  * @param {Date} date
- * @return {string}
+ * @return {string} 格式 yyyy-MM-dd HH:mm:ss（CONFIG.TIMEZONE）
  */
 function formatTimestamp(date) {
 	return formatDate(date, 'yyyy-MM-dd HH:mm:ss');
 }
 
 /**
+ * 以 CONFIG.TIMEZONE 格式化日期
  * @param {Date} date
- * @param {string} format - Date format string
+ * @param {string} format - 日期格式字串
  * @return {string}
  */
 function formatDate(date, format) {
@@ -63,7 +65,7 @@ function formatDate(date, format) {
 }
 
 /**
- * Split a date into year / month / day in the configured timezone
+ * 以 CONFIG.TIMEZONE 把日期拆成年、月、日
  * @param {Date} date
  * @return {{year: number, month: number, day: number}}
  */
@@ -75,7 +77,7 @@ function toDateParts(date) {
 /**
  * @param {number} year
  * @param {number} month - 1-12
- * @return {{year: number, month: number}} the month before the given one (January goes to December of the previous year)
+ * @return {{year: number, month: number}} 前一個月（1 月會回到前一年的 12 月）
  */
 function getPreviousMonth(year, month) {
 	return month === 1 ? { year: year - 1, month: 12 } : { year, month: month - 1 };
@@ -84,15 +86,15 @@ function getPreviousMonth(year, month) {
 /**
  * @param {number} year
  * @param {number} month - 1-12
- * @return {number}
+ * @return {number} 該月的天數
  */
 function getDaysInMonth(year, month) {
-	// UTC arithmetic: independent of the script timezone
+	// 以 UTC 運算：不受 Script 時區影響
 	return new Date(Date.UTC(year, month, 0)).getUTCDate();
 }
 
 /**
- * Format amount with thousand separator (at most 2 decimals)
+ * 金額格式化：加上千分位，最多 2 位小數
  * @param {number} amount
  * @return {string}
  */
@@ -104,7 +106,7 @@ function formatMoney(amount) {
  * @param {number} year
  * @param {number} month - 1-12
  * @param {number} [day]
- * @return {string} yyyy/MM or yyyy/MM/dd
+ * @return {string} yyyy/MM 或 yyyy/MM/dd
  */
 function formatYearMonthDay(year, month, day) {
 	const mm = String(month).padStart(2, '0');
@@ -113,8 +115,8 @@ function formatYearMonthDay(year, month, day) {
 }
 
 /**
- * Make a value safe for appendRow / setValue: a text starting with = + - @ (or a tab / carriage return) would be
- * evaluated as a formula, so it gets a leading apostrophe (Sheets stores the rest as text and hides the apostrophe).
+ * 讓值可安全地用 appendRow / setValue 寫入：以 = + - @（或 tab、換行）開頭的文字會被當成公式執行，
+ * 所以在前面加上 '（試算表會把後面的內容存成文字，並隱藏這個 '）。
  * @param {*} value
  * @return {string}
  */
@@ -124,8 +126,9 @@ function escapeFormula(value) {
 }
 
 /**
+ * 刪除指定函式的所有 trigger
  * @param {string} functionName
- * @param {Array<Trigger>} [triggers] - current project triggers; pass them when already fetched to save a ScriptApp call
+ * @param {Array<Trigger>} [triggers] - 目前專案的 trigger；已取得時傳入，可省一次 ScriptApp 呼叫
  */
 function cleanupTriggers(functionName, triggers = ScriptApp.getProjectTriggers()) {
 	triggers
@@ -134,11 +137,11 @@ function cleanupTriggers(functionName, triggers = ScriptApp.getProjectTriggers()
 }
 
 /**
- * Run a function while holding the script-wide lock (throws if the lock cannot be acquired in time)
+ * 在持有整個 script 的鎖時執行函式（逾時取不到鎖會丟出例外）
  * @template T
  * @param {function(): T} fn
- * @param {number} [timeoutMs] - how long to wait for the lock
- * @return {T}
+ * @param {number} [timeoutMs] - 等待鎖的最長時間（毫秒）
+ * @return {T} fn 的回傳值
  */
 function withScriptLock(fn, timeoutMs = CONFIG.LOCK_TIMEOUT_MS) {
 	const lock = LockService.getScriptLock();
