@@ -1,7 +1,14 @@
+// ========== 檔案說明 ==========
+// LINE webhook 入口與事件佇列：
+//   doPost 只負責把事件暫存到 Script Properties 並排程 trigger，立即回應 LINE（須在 2 秒內）；
+//   processCachedEvents 由 trigger 觸發，領取暫存事件後交給 handleEventsAsync 處理。
+// 可靠性機制：事件處理完才刪除、領取標記（claimedAt）、補處理 trigger（recoverCachedEvents）。
+// =============================
+
 /**
- * POST request handler (LINE webhook)
- * @param {Object} e - event
- * @return {TextOutput} HTTP response
+ * LINE webhook 的 POST 入口
+ * @param {Object} e - Apps Script 的 doPost 事件物件
+ * @return {TextOutput} HTTP 回應
  */
 function doPost(e) {
 	try {
@@ -11,17 +18,16 @@ function doPost(e) {
 			return ContentService.createTextOutput('Invalid Request');
 		}
 
-		// Signature verification is skipped: Apps Script does not expose request headers (see verifySignature).
-		// Requests from users outside CONFIG.ALLOWED_USERS are only logged in handleEventsAsync.
-		// // Verify LINE signature
+		// 不驗證簽章：Apps Script 的事件物件沒有 headers，讀不到 x-line-signature（見 verifySignature）。
+		// 改以 buildEventsToCache 限制可暫存的內容；非白名單使用者的事件只會寫入未授權紀錄工作表。
 		// const signature = e.headers['x-line-signature'];
 		// if (!verifySignature(e.postData.contents, signature)) {
 		// 	writeLog(LEVEL.WARN, 'main.gs:doPost', 'Verify Signature', 'Signature verification failed');
 		// 	return ContentService.createTextOutput('Invalid Signature');
 		// }
 
-		// Save only the fields the handlers use (a property value is limited to 9KB) for later processing.
-		// Requests without a usable event (e.g. the "Verify" request of the LINE console) store nothing and create no trigger.
+		// 只暫存處理所需的欄位（Script Properties 單一值上限 9KB），之後由 trigger 非同步處理。
+		// 沒有可用事件的請求（例如 LINE 後台的 Verify）不暫存也不建立 trigger。
 		const events = buildEventsToCache(JSON.parse(e.postData.contents));
 		if (events.length === 0) {
 			return ContentService.createTextOutput('OK');

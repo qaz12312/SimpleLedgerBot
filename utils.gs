@@ -1,4 +1,8 @@
-// Cached for the duration of one execution, so the spreadsheet is opened once instead of once per getSheet call
+// ========== 檔案說明 ==========
+// 共用工具：試算表與工作表存取（含快取）、文字與日期處理、金額格式化、公式跳脫、trigger 清理與腳本鎖。
+// =============================
+
+// 同一次執行內快取，試算表只開啟一次，而不是每次 getSheet 都開啟
 let spreadsheetCache = null;
 const sheetCache = {};
 

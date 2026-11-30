@@ -1,3 +1,8 @@
+// ========== 檔案說明 ==========
+// 提供格式化的日誌記錄功能，日誌寫入試算表的 Log 工作表（每筆一列）
+// =============================
+
+// 日誌等級常數
 const LEVEL = {
   DEBUG: 'DEBUG',
   INFO: 'INFO',
@@ -6,8 +11,17 @@ const LEVEL = {
   EMERGENCY: 'EMERGENCY',
 };
 
+// 同一次執行內快取 Log 工作表，避免每筆日誌都重新開啟試算表
 let logSheetCache = null;
 
+/**
+ * 寫入日誌的主要函數。寫入失敗只輸出到 console，不會丟出例外，避免日誌問題中斷呼叫端。
+ * @param {string} logLevel - 日誌等級 (DEBUG, INFO, WARN, ERROR, EMERGENCY)
+ * @param {string} programName - 程式名稱
+ * @param {string} action - 操作說明
+ * @param {string} state - 執行結果的狀態
+ * @param {string|Error} info - 額外資訊、錯誤
+ */
 function writeLog(logLevel, programName, action, state, info) {
   try {
     const timestamp = Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'yyyy-MM-dd HH:mm:ss');
@@ -35,10 +49,19 @@ function writeLog(logLevel, programName, action, state, info) {
   }
 }
 
+/**
+ * 將一筆日誌附加到 Log 工作表（append 不需要讀取既有內容）
+ * @param {Array<string>} row - [時間, 等級, 程式, 操作, 狀態, 訊息, 呼叫堆疊]
+ */
 function appendToLogSheet(row) {
   getLogSheet().appendRow(row);
 }
 
+/**
+ * 取得 Log 工作表，不存在時自動建立並加上標題列。
+ * 不使用 getSheet()：getSheet 失敗時會呼叫 writeLog，會造成無限遞迴。
+ * @return {Sheet}
+ */
 function getLogSheet() {
   if (logSheetCache) return logSheetCache;
 
@@ -61,6 +84,12 @@ function getLogSheet() {
   return sheet;
 }
 
+/**
+ * 轉成可安全寫入儲存格的字串：物件轉 JSON、超過長度截斷（儲存格上限 50,000 字元），
+ * 以 = + - @ 開頭時加上 ' 避免被當成公式
+ * @param {*} value
+ * @return {string}
+ */
 function stringifyLogValue(value) {
   let text;
   if (value === undefined || value === null) {
