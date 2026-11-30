@@ -89,13 +89,15 @@ function getCurrentMonthMessageCount(sheet) {
 	if (lastRow < 2) return 0;
 
 	const data = sheet.getRange(2, 1, lastRow - 1).getValues();
-	const now = new Date();
-	const currentYear = now.getFullYear();
-	const currentMonth = now.getMonth();
+	// Year and month are taken in CONFIG.TIMEZONE, the same timezone used for the records and reports
+	const current = toDateParts(new Date());
 
 	return data.reduce((count, [timestamp]) => {
+		if (!timestamp) return count;
 		const date = new Date(timestamp);
-		return (date.getFullYear() === currentYear && date.getMonth() === currentMonth)
-			? count + 1 : count;
+		if (isNaN(date.getTime())) return count;
+
+		const { year, month } = toDateParts(date);
+		return (year === current.year && month === current.month) ? count + 1 : count;
 	}, 0);
 }

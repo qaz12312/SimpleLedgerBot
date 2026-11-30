@@ -67,7 +67,8 @@ function getPreviousMonth(year, month) {
  * @return {number}
  */
 function getDaysInMonth(year, month) {
-	return new Date(year, month, 0).getDate();
+	// UTC arithmetic: independent of the script timezone
+	return new Date(Date.UTC(year, month, 0)).getUTCDate();
 }
 
 /**
