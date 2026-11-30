@@ -1,0 +1,284 @@
+/**
+ * Read all records from the sheet (header row skipped)
+ * @param {Sheet} sheet - Spreadsheet sheet for accounting
+ * @return {Array<{year: number, month: number, day: number, amount: number, desc: string, category: string}>}
+ */
+function loadRecords(sheet) {
+	const rows = sheet.getDataRange().getValues().slice(1);
+	const records = [];
+	for (const [timestamp, amount, desc, category] of rows) {
+		if (!timestamp) continue;
+		const date = new Date(timestamp);
+		if (isNaN(date.getTime())) continue;
+		records.push({
+			...toDateParts(date),
+			amount: parseFloat(amount) || 0,
+			desc: desc || '',
+			category: category || ''
+		});
+	}
+	return records;
+}
+
+/**
+ * @param {Array} records
+ * @return {{total: number, count: number, max: Object|null, min: Object|null, categories: Array<[string, number]>}}
+ * categories are sorted by amount, descending
+ */
+function summarizeRecords(records) {
+	const categoryTotals = new Map();
+	let total = 0;
+	let max = null;
+	let min = null;
+
+	for (const record of records) {
+		total += record.amount;
+		if (!max || record.amount > max.amount) max = record;
+		if (!min || record.amount < min.amount) min = record;
+
+		const category = record.category || CONFIG.UNCATEGORIZED_LABEL;
+		categoryTotals.set(category, (categoryTotals.get(category) || 0) + record.amount);
+	}
+
+	const categories = Array.from(categoryTotals.entries()).sort((a, b) => b[1] - a[1]);
+	return { total, count: records.length, max, min, categories };
+}
+
+/**
+ * @param {Array} records
+ * @return {number}
+ */
+function sumAmount(records) {
+	return records.reduce((sum, record) => sum + record.amount, 0);
+}
+
+/**
+ * @param {Array<[string, number]>} categories
+ * @param {number} total
+ * @return {string}
+ */
+function formatCategoryLines(categories, total) {
+	return categories
+		.map(([category, amount]) => `・${category}：${formatMoney(amount)} (${formatPercent(total ? amount / total : 0)})`)
+		.join('\n');
+}
+
+/**
+ * @param {Object} record
+ * @return {string}
+ */
+function formatSingleRecord(record) {
+	return `${formatMoney(record.amount)} ${record.desc || 'no description'} (${formatYearMonthDay(record.year, record.month, record.day)})`;
+}
+
+/**
+ * @param {number} ratio - 0.123 means 12.3%
+ * @return {string}
+ */
+function formatPercent(ratio) {
+	return `${(ratio * 100).toFixed(1)}%`;
+}
+
+/**
+ * @param {number} current
+ * @param {number} previous
+ * @return {string} e.g. "+1,200 (+12.5%)"; percentage is N/A when previous is 0
+ */
+function formatChange(current, previous) {
+	const diff = current - previous;
+	const sign = diff > 0 ? '+' : '';
+	const percent = previous === 0 ? 'N/A' : `${sign}${formatPercent(diff / previous)}`;
+	return `${sign}${formatMoney(diff)} (${percent})`;
+}
+
+/**
+ * Daily details for a specific date
+ * @param {Array} records - all records
+ * @param {{year: number, month: number, day: number}} query
+ * @return {string}
+ */
+function buildDailyReport(records, { year, month, day }) {
+	const label = formatYearMonthDay(year, month, day);
+	const dayRecords = records.filter(r => r.year === year && r.month === month && r.day === day);
+	if (dayRecords.length === 0) {
+		return `${label} no accounting records found.`;
+	}
+
+	const details = dayRecords.map(r => {
+		const categoryText = r.category ? ` (@${r.category})` : '';
+		return `・${r.desc || 'no description'}：${formatMoney(r.amount)}${categoryText}`;
+	}).join('\n');
+	return `${label} Total Expenses: ${formatMoney(sumAmount(dayRecords))}\nDetails:\n${details}`;
+}
+
+/**
+ * Monthly report: total, count, daily average, highest / lowest, categories and weekly trend
+ * @param {Array} records - all records
+ * @param {number} year
+ * @param {number} month - 1-12
+ * @param {{year: number, month: number, day: number}} nowParts
+ * @return {string}
+ */
+function buildMonthlyReport(records, year, month, nowParts) {
+	const label = formatYearMonthDay(year, month);
+	const monthRecords = records.filter(r => r.year === year && r.month === month);
+	if (monthRecords.length === 0) {
+		return `${label} Monthly Report: no accounting records found.`;
+	}
+
+	const { total, count, max, min, categories } = summarizeRecords(monthRecords);
+	// For the ongoing month only the days elapsed so far are counted
+	const isCurrentMonth = year === nowParts.year && month === nowParts.month;
+	const elapsedDays = isCurrentMonth ? nowParts.day : getDaysInMonth(year, month);
+	const weekTotals = buildWeeklyTotals(monthRecords, elapsedDays);
+
+	return [
+		`${label} Monthly Report`,
+		`Total Expenses: ${formatMoney(total)}`,
+		`Records: ${count}`,
+		`Daily Average: ${formatMoney(total / elapsedDays)} (${elapsedDays} days)`,
+		`Highest: ${formatSingleRecord(max)}`,
+		`Lowest: ${formatSingleRecord(min)}`,
+		`Category Summary:\n${formatCategoryLines(categories, total)}`,
+		`Weekly Totals:\n${formatWeeklyLines(weekTotals, elapsedDays)}`,
+		`Trend: ${describeWeeklyTrend(weekTotals)}`
+	].join('\n');
+}
+
+/**
+ * Sum the expenses of each 7-day block of the month (day 1-7, 8-14, ...)
+ * @param {Array} monthRecords
+ * @param {number} elapsedDays
+ * @return {number[]}
+ */
+function buildWeeklyTotals(monthRecords, elapsedDays) {
+	const totals = new Array(Math.ceil(elapsedDays / CONFIG.DAYS_PER_WEEK)).fill(0);
+	for (const record of monthRecords) {
+		const index = Math.ceil(record.day / CONFIG.DAYS_PER_WEEK) - 1;
+		if (index < totals.length) totals[index] += record.amount;
+	}
+	return totals;
+}
+
+/**
+ * @param {number[]} weekTotals
+ * @param {number} elapsedDays
+ * @return {string}
+ */
+function formatWeeklyLines(weekTotals, elapsedDays) {
+	return weekTotals.map((amount, index) => {
+		const startDay = index * CONFIG.DAYS_PER_WEEK + 1;
+		const endDay = Math.min(startDay + CONFIG.DAYS_PER_WEEK - 1, elapsedDays);
+		return `・Week ${index + 1} (${startDay}-${endDay}): ${formatMoney(amount)}`;
+	}).join('\n');
+}
+
+/**
+ * Compare the average weekly expense of the first half of the weeks with the second half.
+ * With an odd number of weeks the middle week is left out.
+ * @param {number[]} weekTotals
+ * @return {string}
+ */
+function describeWeeklyTrend(weekTotals) {
+	const half = Math.floor(weekTotals.length / 2);
+	if (half < 1) return 'Not enough data (need at least 2 weeks)';
+
+	const average = values => values.reduce((sum, v) => sum + v, 0) / values.length;
+	const firstAvg = average(weekTotals.slice(0, half));
+	const secondAvg = average(weekTotals.slice(weekTotals.length - half));
+	const summary = `first half avg ${formatMoney(firstAvg)} → second half avg ${formatMoney(secondAvg)}`;
+
+	if (firstAvg === 0 && secondAvg === 0) return `Flat (${summary})`;
+	const ratio = firstAvg === 0 ? Infinity : (secondAvg - firstAvg) / firstAvg;
+	if (ratio > CONFIG.TREND_FLAT_THRESHOLD) return `Rising 📈 (${summary})`;
+	if (ratio < -CONFIG.TREND_FLAT_THRESHOLD) return `Falling 📉 (${summary})`;
+	return `Flat ➡️ (${summary})`;
+}
+
+/**
+ * Yearly report: total, count, monthly average, highest, categories and monthly breakdown
+ * @param {Array} records - all records
+ * @param {number} year
+ * @param {{year: number, month: number, day: number}} nowParts
+ * @return {string}
+ */
+function buildYearlyReport(records, year, nowParts) {
+	const yearRecords = records.filter(r => r.year === year);
+	if (yearRecords.length === 0) {
+		return `${year} Yearly Report: no accounting records found.`;
+	}
+
+	const { total, count, max, categories } = summarizeRecords(yearRecords);
+	// For the ongoing year only the months elapsed so far are counted
+	const elapsedMonths = year === nowParts.year ? nowParts.month : 12;
+
+	const monthlyLines = [];
+	for (let month = 1; month <= elapsedMonths; month++) {
+		const monthTotal = sumAmount(yearRecords.filter(r => r.month === month));
+		monthlyLines.push(`・${formatYearMonthDay(year, month)}：${formatMoney(monthTotal)}`);
+	}
+
+	return [
+		`${year} Yearly Report`,
+		`Total Expenses: ${formatMoney(total)}`,
+		`Records: ${count}`,
+		`Monthly Average: ${formatMoney(total / elapsedMonths)} (${elapsedMonths} months)`,
+		`Highest: ${formatSingleRecord(max)}`,
+		`Category Summary:\n${formatCategoryLines(categories, total)}`,
+		`Monthly Breakdown:\n${monthlyLines.join('\n')}`
+	].join('\n');
+}
+
+/**
+ * Compare the current month with the previous month and the same month last year, plus year-to-date total
+ * @param {Array} records - all records
+ * @param {{year: number, month: number, day: number}} nowParts
+ * @return {string}
+ */
+function buildTrendComparison(records, nowParts) {
+	const { year, month } = nowParts;
+	const monthTotal = (y, m) => sumAmount(records.filter(r => r.year === y && r.month === m));
+
+	const current = monthTotal(year, month);
+	const prevYear = month === 1 ? year - 1 : year;
+	const prevMonth = month === 1 ? 12 : month - 1;
+	const previous = monthTotal(prevYear, prevMonth);
+	const lastYearSame = monthTotal(year - 1, month);
+	const yearToDate = sumAmount(records.filter(r => r.year === year));
+
+	return [
+		`${formatYearMonthDay(year, month)} Trend Comparison`,
+		`This Month (so far): ${formatMoney(current)}`,
+		`vs ${formatYearMonthDay(prevYear, prevMonth)}: ${formatMoney(previous)}, change ${formatChange(current, previous)}`,
+		`vs ${formatYearMonthDay(year - 1, month)}: ${formatMoney(lastYearSame)}, change ${formatChange(current, lastYearSame)}`,
+		`${year} Year-to-date Total: ${formatMoney(yearToDate)}`
+	].join('\n');
+}
+
+/**
+ * All-time total of a category, with yearly breakdown (category match is case-insensitive)
+ * @param {Array} records - all records
+ * @param {string} categoryName
+ * @return {string|null} null if the category has no records
+ */
+function buildCategoryReport(records, categoryName) {
+	const target = categoryName.toLowerCase();
+	const categoryRecords = records.filter(r => r.category.toLowerCase() === target);
+	if (categoryRecords.length === 0) return null;
+
+	const yearTotals = new Map();
+	for (const record of categoryRecords) {
+		yearTotals.set(record.year, (yearTotals.get(record.year) || 0) + record.amount);
+	}
+	const yearLines = Array.from(yearTotals.entries())
+		.sort((a, b) => a[0] - b[0])
+		.map(([year, amount]) => `・${year}：${formatMoney(amount)}`)
+		.join('\n');
+
+	return [
+		`Category "${categoryRecords[0].category}" All-time Report`,
+		`Total Expenses: ${formatMoney(sumAmount(categoryRecords))}`,
+		`Records: ${categoryRecords.length}`,
+		`By Year:\n${yearLines}`
+	].join('\n');
+}

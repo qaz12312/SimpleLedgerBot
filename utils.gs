@@ -1,0 +1,92 @@
+/**
+ * @param {string} sheetName
+ * @return {Sheet|null}
+ */
+function getSheet(sheetName) {
+	try {
+		return SpreadsheetApp.openById(CONFIG.SHEET_ID).getSheetByName(sheetName);
+	} catch (error) {
+		writeLog(LEVEL.EMERGENCY, `${CONFIG.PROGRAM_NAME}:getSheet`, 'Open Sheet', `Failed to open sheet: ${sheetName}`);
+		return null;
+	}
+}
+
+/**
+ * Normalize text by converting full-width characters to half-width, replacing multiple spaces with a single space and trimming.
+ * @param {string} str - Input string
+ * @return {string} Normalized string
+ */
+function normalizeText(str) {
+	if (!str) return '';
+	return str
+		.replace(/[！-～]/g, s => String.fromCharCode(s.charCodeAt(0) - 65248)) // full-width to half-width
+		.replace(/　/g, ' ') // full-width space to half-width
+		.replace(/\s+/g, ' ') // multiple spaces to single space
+		.trim();
+}
+
+/**
+ * @param {Date} date
+ * @return {string}
+ */
+function formatTimestamp(date) {
+	return formatDate(date, 'yyyy-MM-dd HH:mm:ss');
+}
+
+/**
+ * @param {Date} date
+ * @param {string} format - Date format string
+ * @return {string}
+ */
+function formatDate(date, format) {
+	return Utilities.formatDate(date, CONFIG.TIMEZONE, format);
+}
+
+/**
+ * Split a date into year / month / day in the configured timezone
+ * @param {Date} date
+ * @return {{year: number, month: number, day: number}}
+ */
+function toDateParts(date) {
+	const [year, month, day] = formatDate(date, 'yyyy-MM-dd').split('-').map(Number);
+	return { year, month, day };
+}
+
+/**
+ * @param {number} year
+ * @param {number} month - 1-12
+ * @return {number}
+ */
+function getDaysInMonth(year, month) {
+	return new Date(year, month, 0).getDate();
+}
+
+/**
+ * Format amount with thousand separator (at most 2 decimals)
+ * @param {number} amount
+ * @return {string}
+ */
+function formatMoney(amount) {
+	return amount.toLocaleString('en-US', { maximumFractionDigits: 2 });
+}
+
+/**
+ * @param {number} year
+ * @param {number} month - 1-12
+ * @param {number} [day]
+ * @return {string} yyyy/MM or yyyy/MM/dd
+ */
+function formatYearMonthDay(year, month, day) {
+	const mm = String(month).padStart(2, '0');
+	if (day === undefined) return `${year}/${mm}`;
+	return `${year}/${mm}/${String(day).padStart(2, '0')}`;
+}
+
+/**
+ * @param {string} functionName
+ */
+function cleanupTriggers(functionName) {
+	ScriptApp.getProjectTriggers()
+		.filter(trigger => trigger.getHandlerFunction() === functionName)
+		.forEach(trigger => ScriptApp.deleteTrigger(trigger));
+}
