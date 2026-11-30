@@ -5,7 +5,8 @@
 - 20261130
     - refactor: 拆分為 `config.gs`、`main.gs`、`handlers.gs`、`stats.gs`、`line.gs`、`utils.gs`
     - fix: `doPost` 不再讀取 `e.headers`（Apps Script 的事件物件沒有 `headers`，讀取會丟例外導致所有 webhook 失敗）；`verifySignature` 保留但標註未使用
-    - fix: 記帳不漏也不重複：以 `LockService` 保護事件領取與 trigger 排程；事件處理完才刪除，執行逾時/中斷時由 `recoverCachedEvents` 補處理；每筆記帳在 `Accounting` 工作表 MESSAGE_ID_COLUMN 欄寫入 `LINE:{message.id}`，重跑時先查再寫，不會重複新增
+    - fix: 記帳不漏也不重複：以 `LockService` 保護事件領取與 trigger 排程；事件處理完才刪除，執行逾時/中斷時由 `recoverCachedEvents` 補處理；每筆記帳先在 `Accounting` 工作表 `MESSAGE_ID_COLUMN` 欄寫入 `LINE:{message.id}` 再寫入資料，重跑時沿用同一列（缺資料則補寫），不會重複新增
+    - fix: 說明與分類以純文字寫入並在讀取時轉成字串，純數字分類（如 `2025`、`007`）不再導致分類查詢失敗；`=` 開頭的說明不會被當成公式
     - fix: webhook 暫存只存 request body（Script Properties 單一值上限約 9KB）；取不到鎖時仍會儲存事件並排程
     - fix: `handleEventsAsync` 未定義變數 `userSend`、`replyText` 未定義變數 `result`；非白名單使用者不再中斷後續事件處理
     - feat: 統計查詢改為 `:` 開頭 + 日期（`:2025`、`:2025/06`、`:2025-06`、`:202506`、`:2025/06/29`、`:2025-06-29`、`:20250629`），移除舊指令 `:0`、`:-1`、`:-7`、`:{月}`

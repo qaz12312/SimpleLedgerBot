@@ -13,8 +13,9 @@ function loadRecords(sheet) {
 		records.push({
 			...toDateParts(date),
 			amount: parseFloat(amount) || 0,
-			desc: desc || '',
-			category: category || ''
+			// Sheets turns a purely numeric text (e.g. "2025") into a number; keep these fields as strings
+			desc: String(desc ?? ''),
+			category: String(category ?? '')
 		});
 	}
 	return records;
