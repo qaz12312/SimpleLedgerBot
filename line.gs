@@ -4,7 +4,7 @@
  * @param {string} message - Message to send
  */
 function replyText(userId, message) {
-	const fullMessage = `${message}\n\n${getSendUsage()}`;
+	const fullMessage = buildPushText(message, getSendUsage());
 
 	try {
 		const response = UrlFetchApp.fetch(CONFIG.PUSH_URL, {
@@ -28,6 +28,28 @@ function replyText(userId, message) {
 	} catch (error) {
 		writeLog(LEVEL.EMERGENCY, `${CONFIG.PROGRAM_NAME}:replyText`, 'Send LINE Message', 'FAILED', error);
 	}
+}
+
+/**
+ * Message followed by the usage line, limited to CONFIG.LINE_TEXT_MAX_LENGTH (LINE rejects longer texts with 400).
+ * When too long, the message is cut at a line break and marked as truncated; the usage line is always kept.
+ * @param {string} message
+ * @param {string} usage - usage summary appended at the end
+ * @return {string}
+ */
+function buildPushText(message, usage) {
+	const suffix = `\n\n${usage}`;
+	const fullMessage = `${message}${suffix}`;
+	if (fullMessage.length <= CONFIG.LINE_TEXT_MAX_LENGTH) return fullMessage;
+
+	const notice = '\n…(message truncated: too long for LINE)';
+	let body = message.substring(0, Math.max(0, CONFIG.LINE_TEXT_MAX_LENGTH - suffix.length - notice.length));
+	const lastLineBreak = body.lastIndexOf('\n');
+	if (lastLineBreak > 0) body = body.substring(0, lastLineBreak);
+	if (/[\uD800-\uDBFF]$/.test(body)) body = body.slice(0, -1); // do not leave half of an emoji
+
+	writeLog(LEVEL.WARN, `${CONFIG.PROGRAM_NAME}:buildPushText`, 'Truncate Message', 'SUCCESS', { originalLength: message.length });
+	return `${body}${notice}${suffix}`;
 }
 
 /**
