@@ -80,6 +80,7 @@ function writeRecordRow(sheet, row, values) {
 }
 
 /**
+ * Only the last CONFIG.DUPLICATE_CHECK_ROWS rows are searched (see the config comment), so the cost does not grow with the sheet.
  * @param {Sheet} sheet - Spreadsheet sheet for accounting
  * @param {string} storedMessageId - message ID as stored in the sheet (with prefix)
  * @return {number|null} Row number holding that message ID, or null if there is none
@@ -88,9 +89,10 @@ function findRecordRow(sheet, storedMessageId) {
 	const lastRow = sheet.getLastRow();
 	if (lastRow < 2) return null;
 
-	const ids = sheet.getRange(2, CONFIG.MESSAGE_ID_COLUMN, lastRow - 1, 1).getValues();
+	const firstRow = Math.max(2, lastRow - CONFIG.DUPLICATE_CHECK_ROWS + 1);
+	const ids = sheet.getRange(firstRow, CONFIG.MESSAGE_ID_COLUMN, lastRow - firstRow + 1, 1).getValues();
 	const index = ids.findIndex(([id]) => id === storedMessageId);
-	return index === -1 ? null : index + 2;
+	return index === -1 ? null : index + firstRow;
 }
 
 /**

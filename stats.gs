@@ -4,7 +4,11 @@
  * @return {Array<{year: number, month: number, day: number, amount: number, desc: string, category: string}>}
  */
 function loadRecords(sheet) {
-	const rows = sheet.getDataRange().getValues().slice(1);
+	const lastRow = sheet.getLastRow();
+	if (lastRow < 2) return [];
+
+	// Only columns A-D: the message ID column (and anything else to the right) is not needed for statistics
+	const rows = sheet.getRange(2, 1, lastRow - 1, CONFIG.RECORD_DATA_COLUMNS).getValues();
 	const records = [];
 	for (const [timestamp, amount, desc, category] of rows) {
 		if (!timestamp) continue;
